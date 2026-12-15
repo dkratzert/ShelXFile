@@ -69,3 +69,38 @@ def test_inline_bang_comment_is_highlighted(editor):
     bang_pos = len('CELL 0.71073 10 10 10 90 90 90 ')
     fmt = _format_at(editor, 0, bang_pos)
     assert fmt.fontItalic()
+
+
+ATOM_LINE = 'C2    1    0.998587    0.662313    0.179177    11.00000    0.02091    0.01339 ='
+
+
+def test_atom_occupancy_is_dark_green(editor):
+    editor.setPlainText(ATOM_LINE)
+    column = ATOM_LINE.index('11.00000')
+    assert _format_at(editor, 0, column).foreground().color().name() == '#006400'
+    assert _format_at(editor, 0, column + 7).foreground().color().name() == '#006400'
+    assert _format_at(editor, 0, column).fontWeight() > 50  # bold
+
+
+def test_atom_other_values_are_not_green(editor):
+    editor.setPlainText(ATOM_LINE)
+    for token in ('0.998587', '0.02091', 'C2'):
+        fmt = _format_at(editor, 0, ATOM_LINE.index(token))
+        assert fmt.foreground().color().name() != '#006400'
+
+
+def test_negative_occupancy_code_is_dark_green(editor):
+    line = 'H8A   2    1.073231    0.575486    0.064080   -21.00000   -1.20000'
+    editor.setPlainText(line)
+    assert _format_at(editor, 0, line.index('-21')).foreground().color().name() == '#006400'
+
+
+def test_atom_u_continuation_line_is_not_green(editor):
+    editor.setPlainText(ATOM_LINE + '\n     0.02865    0.01050   -0.00468    0.00254')
+    assert _format_at(editor, 1, 8).foreground().color().name() != '#006400'
+
+
+def test_fvar_values_are_dark_green(editor):
+    editor.setPlainText('FVAR       0.22604   0.76052')
+    assert _format_at(editor, 0, 12).foreground().color().name() == '#006400'
+    assert _format_at(editor, 0, 0).foreground().color().name() == '#0057b7'

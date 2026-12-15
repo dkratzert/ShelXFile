@@ -126,7 +126,7 @@ class TestShelxfileGoodModel(TestCase):
 
     def test_qpeak(self):
         a = self.shx._reslist[-20]
-        self.assertEqual('Q1   1   0.0784    0.1310    0.6428   11.00000  0.04      0.10     ', str(a))
+        self.assertEqual('Q1    1      0.0784      0.1310      0.6428    11.00000       0.04       0.10', str(a))
 
     def test_r1(self):
         assert self.shx.R1 == 0.194

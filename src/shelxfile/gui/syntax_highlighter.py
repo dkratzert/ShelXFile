@@ -13,6 +13,8 @@ duplicating it.
 
 from __future__ import annotations
 
+import re
+
 from qtpy.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 
 from shelxfile.shelx.shelx import SHX_CARDS
@@ -20,6 +22,12 @@ from shelxfile.shelx.shelx import SHX_CARDS
 #: SHELXL instruction keywords, deduplicated and stripped of the padding
 #: spaces ``SHX_CARDS`` uses internally for fixed-width comparisons.
 SHELX_KEYWORDS = frozenset(keyword.strip() for keyword in SHX_CARDS)
+
+_FLOAT = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+
+#: ``name sfac x y z sof``: group 1 is everything before the occupancy, group 2
+#: the occupancy itself (which also encodes the free variable number).
+_ATOM_OCCUPANCY = re.compile(rf'^(\S+\s+\d+\s+(?:{_FLOAT}\s+){{3}})({_FLOAT})(?=\s|$)')
 
 
 def _make_format(color: str | None = None, bold: bool = False) -> QTextCharFormat:
@@ -43,6 +51,7 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
         self.comment_format.setFontItalic(True)
         self.continuation_format = _make_format("#800080", bold=True)
         self.value_format = _make_format("#763127")
+        self.occupancy_format = _make_format("#006400", bold=True)
 
     @staticmethod
     def _strip_inline_comment(text: str) -> str:
@@ -111,6 +120,8 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
             root_word = self._continuation_root_keyword()
             if root_word == 'REM':
                 self.setFormat(0, len(text), self.comment_format)
+            elif root_word == 'FVAR':
+                self.setFormat(0, len(text), self.occupancy_format)
             elif root_word.split('_', 1)[0] in SHELX_KEYWORDS:
                 self.setFormat(0, len(text), self.value_format)
         else:
@@ -134,7 +145,14 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
 
                 rest_start = leading_ws + len(upper_word)
                 if rest_start < len(text):
-                    self.setFormat(rest_start, len(text) - rest_start, self.value_format)
+                    rest_format = self.occupancy_format if base_keyword == 'FVAR' else self.value_format
+                    self.setFormat(rest_start, len(text) - rest_start, rest_format)
+            else:
+                # ---------- Atom line: highlight the occupancy / free variable code ----------
+
+                match = _ATOM_OCCUPANCY.match(text)
+                if match:
+                    self.setFormat(match.start(2), len(match.group(2)), self.occupancy_format)
 
         # ---------- Line continuation (ignoring any trailing '!' comment) ----------
 

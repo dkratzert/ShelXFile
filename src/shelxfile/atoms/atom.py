@@ -34,10 +34,11 @@ class Atom:
     #                name    sfac     x         y        z       occ      u11      u22 ...
     _anisatomstr = '{:<5s}{:>2}{:>12.6f}{:>12.6f}{:>12.6f}{:>12.5f}{:>11.5f}{:>11.5f}' \
                    ' {:>12.5f}{:>11.5f}{:>11.5f}{:>11.5f}'  # Line wrap is handled during file write.
-    #               name    sfac     x         y         z         occ      u11
-    _isoatomstr = '{:<5s}{:<2}{:>10.6f}  {:>10.6f}  {:>9.6f}  {:>9.5f}  {:>9.5f}'
-    _qpeakstr = '{:<5s}{:<2}{:>8.4f}  {:>8.4f}  {:>8.4f}  {:>9.5f}  {:<9.2f} {:<9.2f}'
-    _fragatomstr = '{:<5s}{:>10.6f}  {:>10.6f}  {:>9.6f}'
+    # All atom kinds share the columns of the anisotropic line, so that name, sfac,
+    # coordinates, occupancy and U values line up from one atom to the next.
+    _isoatomstr = '{:<5s}{:>2}{:>12.6f}{:>12.6f}{:>12.6f}{:>12.5f}{:>11.5f}'
+    _qpeakstr = '{:<5s}{:>2}{:>12.4f}{:>12.4f}{:>12.4f}{:>12.5f}{:>11.2f}{:>11.2f}'
+    _fragatomstr = '{:<5s}  {:>12.6f}{:>12.6f}{:>12.6f}'
 
     def __init__(self, shx: Shelxfile) -> None:
         self.shx = shx

@@ -98,3 +98,35 @@ class TestEigenvalues(TestCase):
         self.assertAlmostEqual(0.08422976, eigenvalues[0])
         self.assertAlmostEqual(0.15727835, eigenvalues[1])
         self.assertAlmostEqual(0.20849189, eigenvalues[2])
+
+
+class TestWrapLineWidth(TestCase):
+    """No line that wrap_line() returns may be wider than 80 characters."""
+
+    @staticmethod
+    def _widths(text: str) -> list[int]:
+        return [len(x) for x in wrap_line(text).split('\n')]
+
+    def test_line_of_exactly_80_characters_is_left_alone(self):
+        line = 'REM ' + 'x' * 76
+        self.assertEqual(line, wrap_line(line))
+
+    def test_wrapped_lines_never_exceed_80_characters(self):
+        for n in range(70, 200):
+            line = ' '.join(['abcdefgh'] * 30)[:n]
+            self.assertLessEqual(max(self._widths(line)), 80, msg=f'{n} characters')
+
+    def test_long_word_without_blanks_is_broken_to_fit(self):
+        self.assertLessEqual(max(self._widths('REM ' + 'x' * 200)), 80)
+
+    def test_line_with_continuation_marker_gets_no_second_marker(self):
+        line = 'REM ' + ' '.join(['word'] * 20) + ' ='
+        wrapped = wrap_line(line)
+        self.assertNotIn('=\n   =', wrapped)
+        self.assertEqual(1, wrapped.count('=') - wrapped.count(' =\n'))
+        self.assertLessEqual(max(len(x) for x in wrapped.split('\n')), 80)
+
+    def test_anisotropic_atom_with_long_name_fits(self):
+        line = ("C14>>1 1    0.543182    0.230191    0.328297   21.00000"
+                "    0.01186    0.00965     0.02049   -0.00045    0.00179    0.00417")
+        self.assertLessEqual(max(self._widths(line)), 80)

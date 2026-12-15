@@ -156,7 +156,7 @@ class Shelxfile:
         # print(f'DEBUG: {self.debug}, VERBOSE: {self.verbose}')
         self.restraint_errors: list[str] = []
         self.temp_in_kelvin: float = 0.0
-        self.shelx_max_line_length: int = 79  # maximum character lenth per line in SHELXL
+        self.shelx_max_line_length: int = 80  # maximum character lenth per line in SHELXL
         self.cell: CELL | None = None
         self.ansc: list[float] = []
         self.abin: ABIN | None = None
@@ -272,7 +272,7 @@ class Shelxfile:
     def dumps(self) -> str:
         """
         Returns the current content of the SHELX file as a single string, with
-        every line wrapped after 79 characters as SHELXL requires. This is the
+        every line wrapped after 80 characters as SHELXL requires. This is the
         single source of truth used by both :meth:`write_shelx_file` and
         :meth:`__repr__` so the two never drift apart.
         """
@@ -1605,7 +1605,7 @@ class Shelxfile:
             return
         card.lifetime = CardLifetime.POST_END_OUTPUT
         # Trailing whitespace is dropped because it carries no meaning
-        # and can push a line past wrap_line()'s 79-character limit,
+        # and can push a line past wrap_line()'s 80-character limit,
         # which would make the output grow a continuation per round-trip.
         raw = '\n'.join(x.rstrip() for x in self._current_raw_lines)
         if not raw:

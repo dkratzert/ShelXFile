@@ -401,7 +401,7 @@ def wrap_line(line: str) -> str:
     Wraps long lines according to SHELXL syntax with = at end and space characters before the next line.
     The wrapping will only be at whitespace, not inside words.
     """
-    maxlen = 79
+    maxlen = 80
     if len(line) < maxlen:
         return line
     if not line.strip(' \t\r\n\x00'):
@@ -414,22 +414,29 @@ def wrap_line(line: str) -> str:
     # column width are common; counting the padding would wrap a short
     # instruction and leave the remainder as a whitespace continuation.
     line = line.rstrip()
-    if len(line) < maxlen:
+    if len(line) <= maxlen:
         return line
-    chunks = textwrap.wrap(line, maxlen, subsequent_indent='  ',
+    # A line that already ends with the continuation marker gets it back after
+    # wrapping; wrapping it as text would append a second marker.
+    continued = line.endswith('=')
+    if continued:
+        line = line[:-1].rstrip()
+        if not line:
+            return '='
+    # A wrapped line gets ' =' appended, so the text itself may only fill
+    # maxlen - 2 columns. Continuation lines carry their own indent in the chunk.
+    chunks = textwrap.wrap(line, maxlen - 2, subsequent_indent='   ',
                            drop_whitespace=False, replace_whitespace=False)
-    if len(chunks) < 2:
-        return ''.join(chunks)
     wrapped = []
     for n, chunk in enumerate(chunks):
-        if n < len(chunks) - 1:
+        if n < len(chunks) - 1 or continued:
             # rstrip first: ``drop_whitespace=False`` can leave the chunk
             # ending in a space, and appending ' =' to that would emit
             # '  ='. Re-reading collapses the run, so the file would
             # change on every round-trip without anything being edited.
             chunk = chunk.rstrip() + ' =\n'
         wrapped.append(chunk)
-    return ' '.join(wrapped)
+    return ''.join(wrapped).removesuffix('\n') if continued else ''.join(wrapped)
 
 
 def range_resolver(atoms_range: list[str], atom_names: list[str]) -> list[str]:
