@@ -3,7 +3,10 @@
 Highlights instruction/restraint keywords (e.g. ``TITL``, ``CELL``, ``SADI``),
 ``REM`` comment lines, ``!`` inline comments (valid anywhere on a line per the
 SHELXL manual), indented lines that are comments rather than ``=``-
-continuations, and the ``=`` line-continuation marker.
+continuations, and the ``=`` line-continuation marker.  Atom occupancies
+and every value tied to a free variable (``10*m + p`` with ``abs(m) >= 2``,
+wherever SHELXL accepts one -- see :data:`FVAR_CODE_PARAMETERS`) are shown
+in bold green.
 
 Adapted from the ``ShelxSyntaxHighlighter`` originally written for FinalCif
 (https://github.com/dkratzert/FinalCif) by the same author, reusing this
@@ -17,6 +20,7 @@ import re
 
 from qtpy.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 
+from shelxfile.misc.misc import split_fvar_and_parameter
 from shelxfile.shelx.shelx import SHX_CARDS
 
 #: SHELXL instruction keywords, deduplicated and stripped of the padding
@@ -25,9 +29,36 @@ SHELX_KEYWORDS = frozenset(keyword.strip() for keyword in SHX_CARDS)
 
 _FLOAT = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 
+_TOKEN = re.compile(r'\S+')
+
 #: ``name sfac x y z sof``: group 1 is everything before the occupancy, group 2
 #: the occupancy itself (which also encodes the free variable number).
 _ATOM_OCCUPANCY = re.compile(rf'^(\S+\s+\d+\s+(?:{_FLOAT}\s+){{3}})({_FLOAT})(?=\s|$)')
+
+#: ``name sfac x y z``: the minimum an atom line has.
+_ATOM_LINE = re.compile(rf'^\S+\s+\d+(?:\s+{_FLOAT}){{3}}(?=\s|$)')
+
+#: Token positions (keyword = 0) of the parameters SHELXL accepts as
+#: ``10*m + p`` free variable codes on instruction lines.  Atom lines take
+#: them in every parameter after the SFAC number.
+FVAR_CODE_PARAMETERS: dict[str, frozenset[int]] = {
+    'AFIX': frozenset({3, 4}),  # AFIX mn d sof U
+    'HFIX': frozenset({2}),     # HFIX mn U d
+    'PART': frozenset({2}),     # PART n sof
+    'DFIX': frozenset({1}),     # DFIX d s
+    'DANG': frozenset({1}),     # DANG d s
+    'CHIV': frozenset({1}),     # CHIV V s
+}
+
+
+def is_free_variable_code(token: str) -> bool:
+    """Whether *token* is a ``10*m + p`` code referencing free variable ``abs(m) >= 2``."""
+    try:
+        value = float(token)
+    except ValueError:
+        return False
+    fvar, _ = split_fvar_and_parameter(value)
+    return abs(fvar) >= 2
 
 
 def _make_format(color: str | None = None, bold: bool = False) -> QTextCharFormat:
@@ -124,6 +155,9 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
                 self.setFormat(0, len(text), self.occupancy_format)
             elif root_word.split('_', 1)[0] in SHELX_KEYWORDS:
                 self.setFormat(0, len(text), self.value_format)
+            else:
+                # ---------- Continued atom line: every value is a U ----------
+                self._mark_free_variable_codes(text, lambda index: True)
         else:
             first_word = stripped.split(None, 1)[0]
             upper_word = first_word.upper()
@@ -147,12 +181,18 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
                 if rest_start < len(text):
                     rest_format = self.occupancy_format if base_keyword == 'FVAR' else self.value_format
                     self.setFormat(rest_start, len(text) - rest_start, rest_format)
+                positions = FVAR_CODE_PARAMETERS.get(base_keyword)
+                if positions:
+                    self._mark_free_variable_codes(text, positions.__contains__)
             else:
-                # ---------- Atom line: highlight the occupancy / free variable code ----------
+                # ---------- Atom line: highlight the occupancy and every
+                # value tied to a free variable ----------
 
                 match = _ATOM_OCCUPANCY.match(text)
                 if match:
                     self.setFormat(match.start(2), len(match.group(2)), self.occupancy_format)
+                if _ATOM_LINE.match(text):
+                    self._mark_free_variable_codes(text, lambda index: index >= 2)
 
         # ---------- Line continuation (ignoring any trailing '!' comment) ----------
 
@@ -167,3 +207,10 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
             self.setFormat(bang_pos, len(text) - bang_pos, self.comment_format)
 
         self.setCurrentBlockState(0)
+
+    def _mark_free_variable_codes(self, text: str, takes_code) -> None:
+        """Give every free variable code at a token index accepted by
+        *takes_code* the occupancy format, ignoring a ``!`` comment."""
+        for index, match in enumerate(_TOKEN.finditer(self._strip_inline_comment(text))):
+            if takes_code(index) and is_free_variable_code(match.group()):
+                self.setFormat(match.start(), len(match.group()), self.occupancy_format)

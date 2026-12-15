@@ -104,3 +104,48 @@ def test_fvar_values_are_dark_green(editor):
     editor.setPlainText('FVAR       0.22604   0.76052')
     assert _format_at(editor, 0, 12).foreground().color().name() == '#006400'
     assert _format_at(editor, 0, 0).foreground().color().name() == '#0057b7'
+
+
+GREEN = '#006400'
+
+
+def _is_bold_green(fmt) -> bool:
+    return fmt.foreground().color().name() == GREEN and fmt.fontWeight() > 50
+
+
+def test_free_variable_codes_on_an_atom_line_are_bold_green(editor):
+    line = 'C2    1    20.50000    0.662313    0.179177    11.00000    31.00000    0.01339 ='
+    editor.setPlainText(line + '\n     0.02865   -41.00000   -0.00468    0.00254')
+    assert _is_bold_green(_format_at(editor, 0, line.index('20.50000')))
+    assert _is_bold_green(_format_at(editor, 0, line.index('31.00000')))
+    assert not _is_bold_green(_format_at(editor, 0, line.index('0.662313')))
+    assert not _is_bold_green(_format_at(editor, 0, line.index('0.01339')))
+    assert _is_bold_green(_format_at(editor, 1, len('     0.02865   ')))
+    assert not _is_bold_green(_format_at(editor, 1, 6))
+
+
+@pytest.mark.parametrize(('line', 'token'), [
+    ('PART 2 -31', '-31'),
+    ('AFIX 43 0.93 21 -1.2', '21'),
+    ('AFIX 43 0.93 11 31', '31'),
+    ('HFIX 43 21 C1', '21'),
+    ('DFIX 21 0.02 C1 C2', '21'),
+    ('DANG_CCF3 31 C1 C3', '31'),
+    ('CHIV 21 0.1 C1', '21'),
+])
+def test_free_variable_codes_on_instruction_lines_are_bold_green(editor, line, token):
+    editor.setPlainText(line)
+    assert _is_bold_green(_format_at(editor, 0, line.rindex(token)))
+
+
+@pytest.mark.parametrize(('line', 'token'), [
+    ('PART 21', '21'),               # the part number, not a sof
+    ('AFIX 43 21', '21'),            # d does not take a free variable
+    ('DFIX 1.44 21 C1 C2', '21'),    # s does not take one either
+    ('SADI 21 C1 C2 C3 C4', '21'),   # nor does SADI
+    ('AFIX 43 0.93 11 -1.2', '11'),  # m = 1 only fixes the value
+    ('DFIX 21 0.02 C1 C2 ! 31', '31'),  # comment
+])
+def test_numbers_not_tied_to_a_free_variable_stay_plain(editor, line, token):
+    editor.setPlainText(line)
+    assert not _is_bold_green(_format_at(editor, 0, line.rindex(token)))

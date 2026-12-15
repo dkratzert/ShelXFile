@@ -416,6 +416,130 @@ def test_a_failed_refine_reports_why(qtbot):
     assert ok is False and 'no file path' in message
 
 
+# ------------------------------------------------------ free variable hover
+
+
+def _line_and_column(widget, line_start: str, token: str) -> tuple[int, int]:
+    """Line starting with *line_start* and the column of *token* on it."""
+    for number, text in enumerate(widget.text().splitlines()):
+        if text.startswith(line_start) and token in text:
+            return number, text.index(token) + 1
+    raise AssertionError(f'no line starts with {line_start!r}')
+
+
+def _edited_widget(qtbot, replacements: dict[str, str]) -> ShelxEditorWidget:
+    text = Path(RESOURCE).read_text()
+    for old, new in replacements.items():
+        assert old in text
+        text = text.replace(old, new, 1)
+    w = ShelxEditorWidget(ShelxDocument.from_string(text))
+    qtbot.addWidget(w)
+    return w
+
+
+def test_free_variable_tooltip_on_an_atom_sof(widget):
+    line, column = _line_and_column(widget, 'O1 ', '-31.00000')
+    assert widget.free_variable_tooltip(line, column) == (
+        '<p style="white-space:pre">Free variable 3 = 0.558<br>'
+        '-31.000 = 1 \u00d7 (1 \u2212 fv(3)) = <b>0.442</b></p>')
+
+
+def test_free_variable_tooltip_never_wraps(widget):
+    from qtpy.QtGui import QTextDocument
+
+    line, column = _line_and_column(widget, 'O1 ', '-31.00000')
+    document = QTextDocument()
+    document.setHtml(widget.free_variable_tooltip(line, column))
+    document.setTextWidth(20)
+    document.size()  # lays the document out
+    assert document.firstBlock().layout().lineCount() == 2  # just the <br>
+
+
+def test_free_variable_tooltip_on_part_sof(widget):
+    line, column = _line_and_column(widget, 'PART 2 -31', '-31')
+    assert 'Free variable 3 = 0.558<br>' in widget.free_variable_tooltip(line, column)
+
+
+def test_free_variable_tooltip_ignores_plain_numbers(widget):
+    line, column = _line_and_column(widget, 'O1 ', '0.074835')
+    assert widget.free_variable_tooltip(line, column) is None
+    line, column = _line_and_column(widget, 'O1 ', '3 ')
+    assert widget.free_variable_tooltip(line, column) is None  # SFAC number
+    line, column = _line_and_column(widget, 'SADI_CCF3 0.02', '0.02')
+    assert widget.free_variable_tooltip(line, column) is None
+
+
+def test_free_variable_tooltip_names_fvar_entries(widget):
+    line, column = _line_and_column(widget, 'FVAR', '0.08684')
+    assert widget.free_variable_tooltip(line, column) == 'Overall scale factor (osf)'
+    line, column = _line_and_column(widget, 'FVAR', '0.48096')
+    assert widget.free_variable_tooltip(line, column) == 'Free variable 2'
+
+
+def test_free_variable_tooltip_on_dfix_distance(qtbot):
+    w = _edited_widget(qtbot, {'DFIX_CCF3 1.44 0.02': 'DFIX_CCF3 20.5 0.02'})
+    line, column = _line_and_column(w, 'DFIX_CCF3', '20.5')
+    assert w.free_variable_tooltip(line, column) == (
+        '<p style="white-space:pre">Free variable 2 = 0.481<br>'
+        '20.500 = 0.5 \u00d7 fv(2) = <b>0.240</b></p>')
+    assert w.free_variable_tooltip(line, column + 5) is None  # the esd
+
+
+def test_free_variable_tooltip_on_a_continued_u_value(qtbot):
+    w = _edited_widget(qtbot, {'0.01852   -0.00468': '21.00000   -0.00468'})
+    line, column = _line_and_column(w, ' ', '21.00000')
+    assert 'Free variable 2 = 0.481<br>' in w.free_variable_tooltip(line, column)
+
+
+def test_free_variable_tooltip_on_afix_sof_and_u(qtbot):
+    w = _edited_widget(qtbot, {'AFIX  43\n': 'AFIX  43 0.93 21 -31\n'})
+    line, column = _line_and_column(w, 'AFIX', '21')
+    assert 'Free variable 2 = 0.481<br>21.000 = 1 \u00d7 fv(2)' in w.free_variable_tooltip(line, column)
+    line, column = _line_and_column(w, 'AFIX', '-31')
+    assert 'Free variable 3 = 0.558<br>' in w.free_variable_tooltip(line, column)
+    line, column = _line_and_column(w, 'AFIX', '0.93')
+    assert w.free_variable_tooltip(line, column) is None  # d takes no code
+
+
+def test_free_variable_tooltip_reports_an_undefined_variable(qtbot):
+    w = _edited_widget(qtbot, {'PART 2 -31': 'PART 2 -91'})
+    line, column = _line_and_column(w, 'PART 2 -91', '-91')
+    assert w.free_variable_tooltip(line, column) == 'Free variable 9 is not defined on FVAR'
+
+
+def test_free_variable_tooltip_waits_for_applied_text(widget):
+    line, column = _line_and_column(widget, 'O1 ', '-31.00000')
+    widget.editor.insertPlainText(' ')
+    assert widget.is_dirty
+    assert widget.free_variable_tooltip(line, column) is None
+
+
+def test_hovering_a_free_variable_code_shows_a_tooltip(widget, monkeypatch):
+    from qtpy.QtCore import QEvent, QPoint
+    from qtpy.QtGui import QHelpEvent, QTextCursor
+    from qtpy.QtWidgets import QToolTip
+
+    widget.resize(900, 700)
+    widget.show()
+    line, column = _line_and_column(widget, 'O1 ', '-31.00000')
+    block = widget.editor.document().findBlockByNumber(line)
+    cursor = QTextCursor(block)
+    cursor.setPosition(block.position() + column)
+    widget.editor.setTextCursor(cursor)
+    widget.editor.ensureCursorVisible()
+    pos = widget.editor.cursorRect(cursor).center()
+    shown: list[str] = []
+    monkeypatch.setattr(QToolTip, 'showText', lambda _pos, text, *args: shown.append(text))
+    viewport = widget.editor.viewport()
+    event = QHelpEvent(QEvent.Type.ToolTip, pos, viewport.mapToGlobal(pos))
+    assert widget.eventFilter(viewport, event) is True
+    assert shown and 'Free variable 3 = 0.558<br>' in shown[0]
+
+    shown.clear()
+    far_right = QPoint(viewport.width() - 2, pos.y())
+    widget.eventFilter(viewport, QHelpEvent(QEvent.Type.ToolTip, far_right, viewport.mapToGlobal(far_right)))
+    assert not shown
+
 # ---------------------------------------------------------------- dialogs
 
 

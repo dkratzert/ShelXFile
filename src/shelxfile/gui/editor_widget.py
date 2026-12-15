@@ -31,11 +31,19 @@ the same structure in 3D. Two hooks make that integration a single
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from qtpy.QtCore import Qt, Signal
-from qtpy.QtGui import QColor, QFont, QFontMetricsF, QTextCharFormat, QTextCursor
+from qtpy.QtCore import QEvent, QObject, Qt, Signal
+from qtpy.QtGui import (
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QHelpEvent,
+    QTextCharFormat,
+    QTextCursor,
+)
 from qtpy.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -46,6 +54,7 @@ from qtpy.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QTextEdit,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -53,7 +62,10 @@ from qtpy.QtWidgets import (
 from shelxfile.atoms.atom import Atom
 from shelxfile.edit import RefinementJob, ShelxDocument, restraint_keywords
 from shelxfile.gui.syntax_highlighter import ShelxSyntaxHighlighter
-from shelxfile.shelx.cards import Restraint
+from shelxfile.misc.misc import resolve_fvar_encoded_value, split_fvar_and_parameter
+from shelxfile.shelx.cards import AFIX, CHIV, DANG, DFIX, HFIX, PART, FVARs, Restraint
+
+_TOKEN = re.compile(r'\S+')
 
 if TYPE_CHECKING:
     from shelxfile.shelx.shelx import Shelxfile
@@ -184,6 +196,7 @@ class ShelxEditorWidget(QWidget):
 
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
+        self.editor.viewport().installEventFilter(self)
         self._set_actions_enabled(False)
 
     # Kept as attributes for hosts that wired themselves to the buttons
@@ -355,6 +368,135 @@ class ShelxEditorWidget(QWidget):
         item = self._document.item_at_line(self.editor.textCursor().blockNumber())
         if isinstance(item, Atom):
             self.atom_selected.emit(item.fullname_short)
+
+    # ------------------------------------------------- free variable hover
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.editor.viewport() and event.type() == QEvent.Type.ToolTip:
+            assert isinstance(event, QHelpEvent)
+            text = self._free_variable_tooltip_at(event.pos())
+            if text:
+                QToolTip.showText(event.globalPos(), text, self.editor.viewport())
+            else:
+                QToolTip.hideText()
+                event.ignore()
+            return True
+        return super().eventFilter(watched, event)
+
+    def _free_variable_tooltip_at(self, pos) -> str | None:
+        """The tooltip for the number under viewport position *pos*, if any."""
+        cursor = self.editor.cursorForPosition(pos)
+        block = cursor.block()
+        column = cursor.positionInBlock()
+        token = self._token_at(block.text(), column)
+        if token is None:
+            return None
+        start, end = token
+        left = QTextCursor(block)
+        left.setPosition(block.position() + start)
+        right = QTextCursor(block)
+        right.setPosition(block.position() + end)
+        if not self.editor.cursorRect(left).left() <= pos.x() <= self.editor.cursorRect(right).left():
+            return None  # pointing past the end of the line
+        return self.free_variable_tooltip(block.blockNumber(), column)
+
+    @staticmethod
+    def _token_at(text: str, column: int) -> tuple[int, int] | None:
+        """Start and end of the whitespace-delimited token at *column*,
+        ignoring a trailing ``!`` comment."""
+        bang = text.find('!')
+        if bang != -1:
+            text = text[:bang]
+        for match in _TOKEN.finditer(text):
+            if match.start() <= column <= match.end():
+                return match.start(), match.end()
+        return None
+
+    def free_variable_tooltip(self, line: int, column: int) -> str | None:
+        """Describe the free variable behind the number at *line*, *column*.
+
+        The value comes from the parsed card, not from the text: the hovered
+        token only selects *which* parameter is meant.  Returns ``None``
+        unless that parameter is a SHELXL ``10*m + p`` code with
+        ``abs(m) >= 2`` (an atom's coordinates, sof and U values; AFIX
+        sof/U, HFIX U, PART sof, DFIX/DANG d, CHIV V), or a value on an
+        FVAR line.
+        """
+        if self._document is None or self._dirty_since_apply:
+            return None  # the line -> item map is only valid for applied text
+        item = self._document.item_at_line(line)
+        if item is None:
+            return None
+        position = self._parameter_position(item, line, column)
+        if position is None:
+            return None
+        if isinstance(item, FVARs):
+            return 'Overall scale factor (osf)' if position == 0 else f'Free variable {position + 1}'
+        parameters = self._encoded_parameters(item)
+        if not 0 <= position < len(parameters) or parameters[position] is None:
+            return None
+        return self._describe_free_variable(float(parameters[position]))
+
+    def _parameter_position(self, item: object, line: int, column: int) -> int | None:
+        """Index of the token at *line*, *column* among *item*'s tokens.
+
+        Counted over all lines of the item, so a value on a ``=``
+        continuation line keeps its place.  The ``=`` markers, ``!``
+        comments and, on FVAR lines, the repeated keyword are skipped.
+        """
+        first = self._document.line_of(item)
+        if first is None:
+            return None
+        position = 0
+        for number in range(first, line + 1):
+            if self._document.item_at_line(number) is not item:
+                continue
+            text = self.editor.document().findBlockByNumber(number).text()
+            bang = text.find('!')
+            for match in _TOKEN.finditer(text if bang == -1 else text[:bang]):
+                token = match.group()
+                if token == '=' or (isinstance(item, FVARs) and token.upper() == 'FVAR'):
+                    continue
+                if number == line and match.start() <= column <= match.end():
+                    return position
+                position += 1
+        return None
+
+    @staticmethod
+    def _encoded_parameters(item: object) -> list[float | None]:
+        """*item*'s parameters by token position (name or keyword = 0),
+        ``None`` where SHELXL accepts no free variable code."""
+        if isinstance(item, Atom):
+            return [None, None, *item.coordinates_as_written, item.sof, *item.uvals]
+        if isinstance(item, AFIX):
+            return [None, None, None, item.sof, item.U]
+        if isinstance(item, HFIX):
+            return [None, None, *item.params[1:2]]
+        if isinstance(item, PART):
+            return [None, None, item.sof]
+        if isinstance(item, (DFIX, DANG)):
+            return [None, item.d]
+        if isinstance(item, CHIV):
+            return [None, item.V]
+        return []
+
+    def _describe_free_variable(self, code: float) -> str | None:
+        """The tooltip for a ``10*m + p`` code, if it references a free variable."""
+        shx = self._document.shelxfile
+        fvar, factor = split_fvar_and_parameter(code)
+        if abs(fvar) < 2:
+            return None
+        if abs(fvar) > len(shx.fvars):
+            return f'Free variable {abs(fvar)} is not defined on FVAR'
+        fv_value = shx.fvars[fvar]
+        real = resolve_fvar_encoded_value(code, shx)
+        if fvar > 0:
+            formula = f'{factor:.3g} \u00d7 fv({fvar})'
+        else:
+            formula = f'{abs(factor):.3g} \u00d7 (1 \u2212 fv({-fvar}))'
+        return ('<p style="white-space:pre">'
+                f'Free variable {abs(fvar)} = {fv_value:.3f}<br>'
+                f'{code:.3f} = {formula} = <b>{real:.3f}</b></p>')
 
     # --------------------------------------------------------------- apply
 
