@@ -10,9 +10,24 @@ if TYPE_CHECKING:
     from shelxfile import Shelxfile
     from shelxfile.misc.dsrmath import SymmetryElement
 from shelxfile.atoms.atom import Atom
-from shelxfile.atoms.pairs import Bond, SymBond
+from shelxfile.atoms.pairs import Bond, FreeBond, SymBond
 from shelxfile.misc.dsrmath import atomic_distance, Array
 from shelxfile.misc.misc import build_conntable
+
+
+def _canonical_op(symmop: str) -> tuple | None:
+    """Comparable form of *symmop*; lattice translations are significant."""
+    from shelxfile.edit.eqiv_factory import canonical_symmop
+
+    return canonical_symmop(symmop.upper(), reduce_translation=False)
+
+
+def _inverse_op(op: tuple) -> tuple:
+    """The inverse of a :func:`_canonical_op` value, in the same form."""
+    inverse = np.linalg.inv(np.array(op[0], dtype=float))
+    trans = -inverse @ np.array(op[1], dtype=float)
+    return (tuple(tuple(round(float(v), 6) for v in row) for row in inverse),
+            tuple(round(float(v), 6) for v in trans))
 
 
 def _build_symm_label(symm_element: SymmetryElement, h: int, k: int, l: int) -> str:
@@ -322,7 +337,68 @@ class Atoms:
         parts = [at.part.n for at in atoms]
         radii = np.array([at.radius for at in atoms], dtype=np.float64)
         symmgen = [at.symmgen for at in atoms]
-        return build_conntable(coords, types, parts, radii=radii, symmgen=symmgen)
+        table = build_conntable(coords, types, parts, radii=radii, symmgen=symmgen)
+        freed, _ = self._free_lookup()
+        if not freed:
+            return table
+        return tuple((i, j) for i, j in table
+                     if frozenset((id(atoms[i]), id(atoms[j]))) not in freed)
+
+    @property
+    def free_bonds(self) -> list[FreeBond]:
+        """The bonds removed by ``FREE`` instructions, resolved to atoms.
+
+        ``FREE C1 C2_$1`` removes the bond from ``C1`` to the image of ``C2``
+        under ``EQIV $1`` (and every bond symmetry-equivalent to it).  Cards
+        naming an unknown atom or an undefined ``EQIV`` are skipped, as are
+        cards with a symmetry suffix on both atoms, which SHELXL forbids.
+        ``FREE`` cards after ``END`` are inert output and are ignored.
+        """
+        from shelxfile.edit.token_resolver import AtomTokenResolver
+
+        resolver = AtomTokenResolver(self.shx)
+        eqivs = {card.id: card.symmop for card in self.shx.eqiv}
+        result: list[FreeBond] = []
+        for card in self.shx.free:
+            if not card.lifetime:
+                continue
+            references = resolver.resolve_for(card).references
+            if len(references) != 2 or not all(r.resolved for r in references):
+                continue
+            first, second = references
+            if first.eqiv_id:
+                first, second = second, first
+            if first.eqiv_id:
+                continue
+            atom1 = self.get_atom_by_name(first.fullname)
+            atom2 = self.get_atom_by_name(second.fullname)
+            symmop = eqivs.get(second.eqiv_id, '') if second.eqiv_id else ''
+            if atom1 is None or atom2 is None or (second.eqiv_id and not symmop):
+                continue
+            result.append(FreeBond(atom1, atom2, symmop))
+        return result
+
+    def _free_lookup(self) -> tuple[set[frozenset[int]], set[tuple[int, int, tuple]]]:
+        """:attr:`free_bonds` as ``(plain, symmetry)`` sets keyed on ``id(atom)``.
+
+        *plain* holds unordered pairs within the asymmetric unit; *symmetry*
+        holds ``(atom, neighbour, op)`` with *op* mapping the neighbour onto
+        its bonded image, in both directions.
+        """
+        identity = _canonical_op('X, Y, Z')
+        plain: set[frozenset[int]] = set()
+        symmetry: set[tuple[int, int, tuple]] = set()
+        for bond in self.free_bonds:
+            op = _canonical_op(bond.symmop) if bond.symmop else identity
+            if op is None:
+                continue
+            a, b = id(bond.atom1), id(bond.atom2)
+            if op == identity:
+                plain.add(frozenset((a, b)))
+            else:
+                symmetry.add((a, b, op))
+                symmetry.add((b, a, _inverse_op(op)))
+        return plain, symmetry
 
     @property
     def bonds(self) -> list[Bond]:
@@ -420,6 +496,7 @@ class Atoms:
 
         seen_plain: set = set()  # deduplicate intra-asym-unit bonds
         result: list[SymBond] = []
+        freed_plain, freed_symmetry = self._free_lookup()
 
         for item in sdm.sdm_list:
             if not item.covalent:
@@ -458,10 +535,16 @@ class Atoms:
                     a_center, a_neighbor = item.atom1, item.atom2
                 else:
                     a_center, a_neighbor = item.atom2, item.atom1
+                if frozenset((id(a_center), id(a_neighbor))) in freed_plain:
+                    continue
                 result.append(SymBond(a_center, a_neighbor, item.dist, ''))
             else:
-                # Symmetry bond: atom2 bonds to image of atom1 via symm n + (h,k,l).
-                symm_label = _build_symm_label(symm, h, k, l)
+                # Symmetry bond: atom2 bonds to image of atom1 via symm n
+                # shifted back by (h,k,l) onto the image nearest to atom2.
+                symm_label = _build_symm_label(symm, -h, -k, -l)
+                if freed_symmetry and (id(item.atom2), id(item.atom1),
+                                       _canonical_op(symm_label)) in freed_symmetry:
+                    continue
                 result.append(SymBond(item.atom2, item.atom1, item.dist, symm_label, symm_number=n))
 
         result.sort(key=lambda b: (b.atom1.fullname_short, b.atom2.fullname_short))

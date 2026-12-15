@@ -1,4 +1,5 @@
 """Tests for build_conntable (shelxfile.misc.misc) and Atoms.conntable property."""
+from pathlib import Path
 from unittest import TestCase
 
 import numpy as np
@@ -376,3 +377,76 @@ class TestFullBondList(TestCase):
                              f"Q-peak appeared in default bond list: {b!r}")
 
 
+# ---------------------------------------------------------------------------
+# FREE: bonds removed from the connectivity
+# ---------------------------------------------------------------------------
+
+def _with_cards(path: str, *cards: str) -> Shelxfile:
+    """Read *path* with *cards* inserted after UNIT."""
+    lines = Path(path).read_text().splitlines()
+    index = next(i for i, line in enumerate(lines) if line.upper().startswith('UNIT')) + 1
+    shx = Shelxfile()
+    shx.read_string('\n'.join(lines[:index] + list(cards) + lines[index:]) + '\n')
+    return shx
+
+
+class TestFree(TestCase):
+
+    def test_symmetry_label_maps_the_neighbour_onto_its_bonded_image(self):
+        from shelxfile.misc.dsrmath import SymmetryElement
+        from shelxfile.misc.misc import frac_to_cart
+
+        shx = Shelxfile()
+        shx.read_file('tests/resources/I-43d.res')
+        cell = list(shx.cell)
+        for bond in [b for b in shx.atoms.full_bond_list() if b.is_symmetry_bond][:20]:
+            op = SymmetryElement([p.strip().upper() for p in bond.symm_label.split(',')])
+            image = op.matrix @ np.array(bond.atom2.frac_coords) + op.trans
+            distance = np.linalg.norm(np.array(frac_to_cart(list(image), cell))
+                                      - np.array(frac_to_cart(list(bond.atom1.frac_coords), cell)))
+            self.assertAlmostEqual(bond.distance, distance, places=3)
+
+    def test_free_removes_a_plain_bond(self):
+        plain = Shelxfile()
+        plain.read_file('tests/resources/p21c.res')
+        bond = plain.atoms.bonds[0]
+        names = (bond.atom1.fullname_short, bond.atom2.fullname_short)
+        freed = _with_cards('tests/resources/p21c.res', f'FREE {names[0]} {names[1]}')
+
+        self.assertEqual(1, len(freed.atoms.free_bonds))
+        self.assertEqual(len(plain.atoms.conntable) - 1, len(freed.atoms.conntable))
+        remaining = {(b.atom1.fullname_short, b.atom2.fullname_short)
+                     for b in freed.atoms.full_bond_list()}
+        self.assertNotIn(names, remaining)
+        self.assertNotIn(names[::-1], remaining)
+
+    def test_free_with_eqiv_removes_only_that_symmetry_bond(self):
+        shx = Shelxfile()
+        shx.read_file('tests/resources/I-43d.res')
+        before = shx.atoms.full_bond_list()
+        bond = next(b for b in before
+                    if b.is_symmetry_bond and b.atom1 is not b.atom2)
+        freed = _with_cards('tests/resources/I-43d.res',
+                            f'EQIV $1 {bond.symm_label.upper()}',
+                            f'FREE {bond.atom1.fullname_short} {bond.atom2.fullname_short}_$1')
+
+        after = freed.atoms.full_bond_list()
+        self.assertEqual(1, len(freed.atoms.free_bonds))
+        # Listed from both ends, so both entries go - and nothing else.
+        self.assertEqual(len(before) - 2, len(after))
+        self.assertEqual(len(shx.atoms.conntable), len(freed.atoms.conntable))
+
+    def test_free_after_end_is_ignored(self):
+        plain = Shelxfile()
+        plain.read_file('tests/resources/p21c.res')
+        bond = plain.atoms.bonds[0]
+        text = Path('tests/resources/p21c.res').read_text().rstrip('\n')
+        shx = Shelxfile()
+        shx.read_string(f'{text}\nFREE {bond.atom1.fullname_short} {bond.atom2.fullname_short}\n')
+
+        self.assertEqual([], shx.atoms.free_bonds)
+        self.assertEqual(len(plain.atoms.conntable), len(shx.atoms.conntable))
+
+    def test_free_naming_an_unknown_atom_is_ignored(self):
+        freed = _with_cards('tests/resources/p21c.res', 'FREE XX1 XX2')
+        self.assertEqual([], freed.atoms.free_bonds)

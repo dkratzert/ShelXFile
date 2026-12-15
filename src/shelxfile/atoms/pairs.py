@@ -1,9 +1,23 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from shelxfile.atoms.atom import Atom
+
+
+class FreeBond(NamedTuple):
+    """A bond removed from the connectivity by ``FREE atom1 atom2``.
+
+    :ivar atom1: The atom named without a symmetry suffix.
+    :ivar atom2: The other atom.
+    :ivar symmop: The ``EQIV`` operation applied to *atom2*, e.g.
+        ``'-X+1, Y, -Z+1/2'``, or ``''`` when both are in the asymmetric unit.
+    """
+
+    atom1: Atom
+    atom2: Atom
+    symmop: str = ''
 
 
 class AtomPair:
