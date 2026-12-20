@@ -145,39 +145,43 @@ def split_fvar_and_parameter(parameter: float) -> tuple[int, float]:
     (-1, -1.0)
     >>> split_fvar_and_parameter(-10.33333333)
     (-1, -0.33333333)
+    >>> split_fvar_and_parameter(19.5)
+    (2, -0.5)
+    >>> split_fvar_and_parameter(-29.5)
+    (-3, 0.5)
     """
-    abs_p = abs(parameter)
-    fvar = int(abs_p) // 10  # The free variable number e.g. 2
-    value = abs_p % 10       # The value with which the free variable was multiplied e.g. 0.5
+    fvar = int(abs(parameter) + 5) // 10
     if parameter < 0:
-        return -fvar, -round(value, 8)
-    return fvar, round(value, 8)
+        fvar = -fvar
+    return fvar, round(parameter - 10 * fvar, 8)
 
 
-def resolve_fvar_encoded_value(value: float, shx: Any) -> float:
+def resolve_fvar_encoded_value(value: float, shx: Any, fallback: float | None = None) -> float:
     """
-    Resolves a SHELXL "occupancy-style" parameter (e.g. BEDE/LONE a, b1, b2
-    fields, or an atom's sof) that is encoded as ``10*fvar + factor`` against
-    the free variables of *shx*. Values below the encoding threshold
-    (``abs(value) == 1``, i.e. no free variable referenced) are returned
-    unresolved. Mirrors the resolution used for ``Atom.occupancy``.
+    Resolves a SHELXL ``10*fvar + factor`` parameter (an atom's sof or U
+    values, BEDE/LONE a, b1, b2 fields) against the free variables of *shx*:
+    ``fvar > 1`` means ``factor * fv(fvar)``, ``fvar < -1`` means
+    ``-factor * (1 - fv(abs(fvar)))``. Plain values and fixed parameters
+    return their decoded value without looking up a free variable.
 
     :param value: the raw, possibly fvar-encoded value.
     :param shx: the owning Shelxfile instance (for ``shx.fvars`` access).
+    :param fallback: returned when the free variable is undefined; defaults
+        to the decoded factor.
     """
     fvar, factor = split_fvar_and_parameter(value)
-    if abs(fvar) == 1:
+    if abs(fvar) < 2:
         return factor
     try:
         if fvar > 0:
             return shx.fvars[fvar] * factor
-        return abs(factor) * (1.0 - shx.fvars[fvar])
+        return -factor * (1.0 - shx.fvars[fvar])
     except IndexError:
         if shx.debug:
             raise ParseSyntaxError(debug=shx.debug, verbose=shx.verbose)
         if shx.verbose:
             print(f'*** Could not resolve free variable {fvar} of value {value} ***')
-        return factor
+        return factor if fallback is None else fallback
 
 
 def flatten(lis: Iterable) -> list:

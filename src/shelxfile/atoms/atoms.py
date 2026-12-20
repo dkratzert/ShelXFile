@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from fractions import Fraction
 from math import acos, sqrt, degrees
-from typing import TYPE_CHECKING, Iterator
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 import numpy as np
 

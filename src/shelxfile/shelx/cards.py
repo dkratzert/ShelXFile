@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import re
 from math import cos, radians, sqrt, sin
-from typing import TYPE_CHECKING, Iterator
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from shelxfile.atoms.pairs import AtomPair
 from shelxfile.edit.card_meta import (

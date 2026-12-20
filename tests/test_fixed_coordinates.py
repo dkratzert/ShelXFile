@@ -115,16 +115,17 @@ def test_a_moved_atom_keeps_its_fixing_code() -> None:
 
 
 def test_free_variable_coordinates_round_trip() -> None:
-    """``21.000000`` means ``1.0 * fv2`` and must be written back as such."""
+    """Keep the references, including ``19.5`` for a negative factor of fv2."""
     body = (
-        'C2    1   21.000000   31.000000   41.000000    10.25000    0.01848    0.02578 =\n'
+        'C2    1   19.500000   31.000000   41.000000    10.25000    0.01848    0.02578 =\n'
         '         0.02696    0.00000    0.02039    0.00000\n'
     )
     shx = _shx(body)
     atom = shx.atoms.get_atom_by_name('C2')
     assert atom is not None
+    assert atom.x == pytest.approx(-0.5)
     written = str(atom)
-    assert '21.000000' in written
+    assert '19.500000' in written
     assert '31.000000' in written
     assert '41.000000' in written
 

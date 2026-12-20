@@ -13,7 +13,8 @@ import random
 import string
 from math import sqrt, radians, cos, sin, acos, degrees, floor
 from operator import sub, add
-from typing import Any, Iterator, Self
+from collections.abc import Iterator
+from typing import Any, Self
 
 import numpy as np
 

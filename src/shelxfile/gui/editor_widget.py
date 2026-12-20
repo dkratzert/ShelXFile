@@ -31,7 +31,6 @@ the same structure in 3D. Two hooks make that integration a single
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -61,13 +60,17 @@ from qtpy.QtWidgets import (
 
 from shelxfile.atoms.atom import Atom
 from shelxfile.edit import RefinementJob, ShelxDocument, restraint_keywords
+from shelxfile.edit.free_variables import (
+    FreeVariableReference,
+    data_tokens,
+    free_variable_reference,
+    sump_parameter_name,
+)
 from shelxfile.gui.syntax_highlighter import ShelxSyntaxHighlighter
-from shelxfile.misc.misc import resolve_fvar_encoded_value, split_fvar_and_parameter
-from shelxfile.shelx.cards import AFIX, CHIV, DANG, DFIX, HFIX, PART, FVARs, Restraint
-
-_TOKEN = re.compile(r'\S+')
+from shelxfile.shelx.cards import SUMP, Command, FVARs, Restraint
 
 if TYPE_CHECKING:
+    from shelxfile.edit.document import ResListItem
     from shelxfile.shelx.shelx import Shelxfile
 
 __all__ = ['ShelxEditorWidget', 'ShelxEditorToolbar', 'AddAtomDialog', 'AddRestraintDialog', 'main']
@@ -398,104 +401,85 @@ class ShelxEditorWidget(QWidget):
         right.setPosition(block.position() + end)
         if not self.editor.cursorRect(left).left() <= pos.x() <= self.editor.cursorRect(right).left():
             return None  # pointing past the end of the line
-        return self.free_variable_tooltip(block.blockNumber(), column)
+        return self.free_variable_tooltip(block.blockNumber(), start)
 
     @staticmethod
     def _token_at(text: str, column: int) -> tuple[int, int] | None:
         """Start and end of the whitespace-delimited token at *column*,
         ignoring a trailing ``!`` comment."""
-        bang = text.find('!')
-        if bang != -1:
-            text = text[:bang]
-        for match in _TOKEN.finditer(text):
+        for match in data_tokens(text):
             if match.start() <= column <= match.end():
                 return match.start(), match.end()
         return None
 
     def free_variable_tooltip(self, line: int, column: int) -> str | None:
-        """Describe the free variable behind the number at *line*, *column*.
-
-        The value comes from the parsed card, not from the text: the hovered
-        token only selects *which* parameter is meant.  Returns ``None``
-        unless that parameter is a SHELXL ``10*m + p`` code with
-        ``abs(m) >= 2`` (an atom's coordinates, sof and U values; AFIX
-        sof/U, HFIX U, PART sof, DFIX/DANG d, CHIV V), or a value on an
-        FVAR line.
-        """
-        if self._document is None or self._dirty_since_apply:
+        """Describe a free-variable declaration or reference in the applied text."""
+        document = self._document
+        if document is None or self._dirty_since_apply:
             return None  # the line -> item map is only valid for applied text
-        item = self._document.item_at_line(line)
-        if item is None:
+        item = document.item_at_line(line)
+        if not isinstance(item, (Atom, Command, Restraint, FVARs)):
             return None
-        position = self._parameter_position(item, line, column)
-        if position is None:
+        parameter = self._parameter_at(document, item, line, column)
+        if parameter is None:
             return None
+        position, token = parameter
         if isinstance(item, FVARs):
             return 'Overall scale factor (osf)' if position == 0 else f'Free variable {position + 1}'
-        parameters = self._encoded_parameters(item)
-        if not 0 <= position < len(parameters) or parameters[position] is None:
+        keyword = None if isinstance(item, Atom) else type(item).__name__
+        reference = free_variable_reference(keyword, position, token)
+        if reference is None:
             return None
-        return self._describe_free_variable(float(parameters[position]))
+        return self._describe_free_variable(document, reference, isinstance(item, SUMP))
 
-    def _parameter_position(self, item: object, line: int, column: int) -> int | None:
-        """Index of the token at *line*, *column* among *item*'s tokens.
+    def _parameter_at(self, document: ShelxDocument, item: ResListItem,
+                      line: int, column: int) -> tuple[int, str] | None:
+        """Token at *line*, *column* and its logical position within *item*.
 
         Counted over all lines of the item, so a value on a ``=``
-        continuation line keeps its place.  The ``=`` markers, ``!``
-        comments and, on FVAR lines, the repeated keyword are skipped.
+        continuation line keeps its place. On FVAR lines, skip the repeated keyword.
         """
-        first = self._document.line_of(item)
-        if first is None:
+        first = document.line_of(item)
+        text_document = self.editor.document()
+        if first is None or text_document is None:
             return None
         position = 0
         for number in range(first, line + 1):
-            if self._document.item_at_line(number) is not item:
+            if document.item_at_line(number) is not item:
                 continue
-            text = self.editor.document().findBlockByNumber(number).text()
-            bang = text.find('!')
-            for match in _TOKEN.finditer(text if bang == -1 else text[:bang]):
+            text = text_document.findBlockByNumber(number).text()
+            for match in data_tokens(text):
                 token = match.group()
-                if token == '=' or (isinstance(item, FVARs) and token.upper() == 'FVAR'):
+                if isinstance(item, FVARs) and token.upper() == 'FVAR':
                     continue
-                if number == line and match.start() <= column <= match.end():
-                    return position
+                if number == line and match.start() <= column < match.end():
+                    return position, token
                 position += 1
         return None
 
     @staticmethod
-    def _encoded_parameters(item: object) -> list[float | None]:
-        """*item*'s parameters by token position (name or keyword = 0),
-        ``None`` where SHELXL accepts no free variable code."""
-        if isinstance(item, Atom):
-            return [None, None, *item.coordinates_as_written, item.sof, *item.uvals]
-        if isinstance(item, AFIX):
-            return [None, None, None, item.sof, item.U]
-        if isinstance(item, HFIX):
-            return [None, None, *item.params[1:2]]
-        if isinstance(item, PART):
-            return [None, None, item.sof]
-        if isinstance(item, (DFIX, DANG)):
-            return [None, item.d]
-        if isinstance(item, CHIV):
-            return [None, item.V]
-        return []
-
-    def _describe_free_variable(self, code: float) -> str | None:
-        """The tooltip for a ``10*m + p`` code, if it references a free variable."""
-        shx = self._document.shelxfile
-        fvar, factor = split_fvar_and_parameter(code)
-        if abs(fvar) < 2:
-            return None
-        if abs(fvar) > len(shx.fvars):
-            return f'Free variable {abs(fvar)} is not defined on FVAR'
+    def _describe_free_variable(document: ShelxDocument, reference: FreeVariableReference,
+                                is_sump: bool) -> str:
+        shx = document.shelxfile
+        fvar, code, factor = reference
+        number = abs(fvar)
+        if number > len(shx.fvars):
+            if is_sump:
+                name = sump_parameter_name(number, document)
+                if name is not None:
+                    return f'Refinement parameter {number} ({name})'
+            return f'Free variable {number} is not defined on FVAR'
         fv_value = shx.fvars[fvar]
-        real = resolve_fvar_encoded_value(code, shx)
+        if code is None:
+            return f'Free variable {number} = {fv_value:.3f}'
         if fvar > 0:
             formula = f'{factor:.3g} \u00d7 fv({fvar})'
+            real = factor * fv_value
         else:
-            formula = f'{abs(factor):.3g} \u00d7 (1 \u2212 fv({-fvar}))'
+            formula = f'{factor:.3g} \u00d7 (1 \u2212 fv({number}))'
+            real = factor * (1.0 - fv_value)
         return ('<p style="white-space:pre">'
-                f'Free variable {abs(fvar)} = {fv_value:.3f}<br>'
+                f'Free variable {number} = {fv_value:.3f}<br>'
                 f'{code:.3f} = {formula} = <b>{real:.3f}</b></p>')
 
     # --------------------------------------------------------------- apply

@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import functools
 import threading
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, NamedTuple, Sequence, Union, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from shelxfile.edit import structure_edits
 from shelxfile.edit.cascade import CascadeEngine, CascadePlan
@@ -43,15 +44,15 @@ from shelxfile.edit.token_resolver import (
 if TYPE_CHECKING:
     from shelxfile import Shelxfile
     from shelxfile.atoms.atom import Atom
-    from shelxfile.shelx.cards import Command, Restraint
+    from shelxfile.shelx.cards import Command, FVARs, Restraint, SFACTable
 
 #: An observer is called with the document after every successful edit.
-Observer = Callable[['ShelxDocument'], None]
+type Observer = Callable[[ShelxDocument], None]
 
-ResListItem = Union['Atom', 'Restraint', 'Command', str]
+type ResListItem = Atom | Restraint | Command | FVARs | SFACTable | str
 
 #: Returns whatever a caller wants stored with every history snapshot.
-StateProvider = Callable[[], Any]
+type StateProvider = Callable[[], Any]
 
 
 def _undoable(label: str):

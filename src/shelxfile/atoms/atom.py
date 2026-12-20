@@ -10,7 +10,8 @@ if TYPE_CHECKING:
 from shelxfile.atoms.symmetry_mate import SymmetryMate
 from shelxfile.misc.dsrmath import atomic_distance
 from shelxfile.misc.elements import get_atomic_number, get_radius_from_element
-from shelxfile.misc.misc import split_fvar_and_parameter, ParseSyntaxError, frac_to_cart_fast, ParseUnknownParam
+from shelxfile.misc.misc import (split_fvar_and_parameter, frac_to_cart_fast, ParseUnknownParam,
+                                 resolve_fvar_encoded_value)
 from shelxfile.shelx.cards import PART, AFIX, RESI, CELL, Restraints
 
 #: SHELXL encodes the U of a riding atom as ``-T`` with ``0.5 < T < 5``.
@@ -126,41 +127,7 @@ class Atom:
 
     @property
     def occupancy(self) -> float:
-        # Only the occupancy of the atom like 0.5 (without the free variable)
-        _, occ = split_fvar_and_parameter(self.sof)
-        # Fractional occupancy:
-        if abs(self.fvar) == 1:
-            return occ
-        else:
-            if occ > 0:
-                occ = self._get_positive_occupancy(occ)
-            else:
-                occ = self._get_negative_occupancy(occ)
-        return occ
-
-    def _get_negative_occupancy(self, occ: float) -> float:
-        # SHELXL: a negative free variable reference means occ = |p| * (1 - fvar)
-        # where |p| is the site occupancy factor of the atom.
-        try:
-            occ = abs(occ) * (1.0 - self.shx.fvars[self.fvar])
-        except IndexError:
-            occ = 1.0
-            if self.shx.debug:
-                raise ParseSyntaxError(debug=self.shx.debug, verbose=self.shx.verbose)
-            if self.shx.verbose:
-                print(f'*** Could not get occupancy of free variable {self.fvar} ***')
-        return occ
-
-    def _get_positive_occupancy(self, occ: float) -> float:
-        try:
-            occ = self.shx.fvars[self.fvar] * occ
-        except IndexError:
-            occ = 1.0  # Happens if the self.fvar is not defined
-            if self.shx.debug:
-                raise ParseSyntaxError(debug=self.shx.debug, verbose=self.shx.verbose)
-            if self.shx.verbose:
-                print(f'*** Could not get occupancy of free variable {self.fvar} ***')
-        return occ
+        return resolve_fvar_encoded_value(self.sof, self.shx, fallback=1.0)
 
     @occupancy.setter
     def occupancy(self, occ: float) -> None:
@@ -309,27 +276,8 @@ class Atom:
                 and not any(uvals[1:]))
 
     def _resolve_u_code(self, u: float) -> float:
-        """Resolve the SHELXL ``10*m + p`` encoding of a U parameter.
-
-        ``abs(u) < 5`` is a plain U value. Otherwise ``abs(m) == 1`` only fixes
-        the parameter at ``p`` (fv1 is the overall scale factor), ``m > 1``
-        means ``p * fv(m)`` and ``m < -1`` means ``abs(p) * (1 - fv(abs(m)))``.
-        """
-        if abs(u) < FVAR_CODE_LIMIT:
-            return u
-        fvar, value = split_fvar_and_parameter(u)
-        if abs(fvar) == 1:
-            return value
-        try:
-            if fvar > 0:
-                return self.shx.fvars[fvar] * value
-            return abs(value) * (1.0 - self.shx.fvars[fvar])
-        except IndexError:
-            if self.shx.debug:
-                raise ParseSyntaxError(debug=self.shx.debug, verbose=self.shx.verbose)
-            if self.shx.verbose:
-                print(f'*** Could not resolve free variable {fvar} of U value {u} ***')
-            return value
+        """Resolve the SHELXL ``10*m + p`` encoding of a U parameter."""
+        return resolve_fvar_encoded_value(u, self.shx)
 
     def set_ueq(self, uvals: list[float]) -> float:
         # Riding atom: SHELXL encodes -T, meaning T times the Ueq of the

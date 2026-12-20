@@ -3,10 +3,8 @@
 Highlights instruction/restraint keywords (e.g. ``TITL``, ``CELL``, ``SADI``),
 ``REM`` comment lines, ``!`` inline comments (valid anywhere on a line per the
 SHELXL manual), indented lines that are comments rather than ``=``-
-continuations, and the ``=`` line-continuation marker.  Atom occupancies
-and every value tied to a free variable (``10*m + p`` with ``abs(m) >= 2``,
-wherever SHELXL accepts one -- see :data:`FVAR_CODE_PARAMETERS`) are shown
-in bold green.
+continuations, and the ``=`` line-continuation marker. Atom occupancies
+and free-variable references are shown in bold green.
 
 Adapted from the ``ShelxSyntaxHighlighter`` originally written for FinalCif
 (https://github.com/dkratzert/FinalCif) by the same author, reusing this
@@ -20,7 +18,7 @@ import re
 
 from qtpy.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 
-from shelxfile.misc.misc import split_fvar_and_parameter
+from shelxfile.edit.free_variables import data_tokens, free_variable_reference
 from shelxfile.shelx.shelx import SHX_CARDS
 
 #: SHELXL instruction keywords, deduplicated and stripped of the padding
@@ -29,36 +27,33 @@ SHELX_KEYWORDS = frozenset(keyword.strip() for keyword in SHX_CARDS)
 
 _FLOAT = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
 
-_TOKEN = re.compile(r'\S+')
-
 #: ``name sfac x y z sof``: group 1 is everything before the occupancy, group 2
 #: the occupancy itself (which also encodes the free variable number).
-_ATOM_OCCUPANCY = re.compile(rf'^(\S+\s+\d+\s+(?:{_FLOAT}\s+){{3}})({_FLOAT})(?=\s|$)')
+_ATOM_OCCUPANCY = re.compile(rf'^(\S+\s+\d+\s+(?:{_FLOAT}\s+){{3}})({_FLOAT})(?=\s|[=!]|\Z)')
 
-#: ``name sfac x y z``: the minimum an atom line has.
-_ATOM_LINE = re.compile(rf'^\S+\s+\d+(?:\s+{_FLOAT}){{3}}(?=\s|$)')
-
-#: Token positions (keyword = 0) of the parameters SHELXL accepts as
-#: ``10*m + p`` free variable codes on instruction lines.  Atom lines take
-#: them in every parameter after the SFAC number.
-FVAR_CODE_PARAMETERS: dict[str, frozenset[int]] = {
-    'AFIX': frozenset({3, 4}),  # AFIX mn d sof U
-    'HFIX': frozenset({2}),     # HFIX mn U d
-    'PART': frozenset({2}),     # PART n sof
-    'DFIX': frozenset({1}),     # DFIX d s
-    'DANG': frozenset({1}),     # DANG d s
-    'CHIV': frozenset({1}),     # CHIV V s
-}
+#: ``name sfac [x y z]``: an atom line needs coordinates unless it is continued.
+_ATOM_LINE = re.compile(rf'^\S+\s+\d+(?P<coordinates>(?:\s+{_FLOAT}){{3}})?(?=\s|[=!]|\Z)')
+_BLOCK_KINDS = {keyword: i for i, keyword in enumerate(sorted(SHELX_KEYWORDS), 2)}
+_BLOCK_STATE_STRIDE = len(_BLOCK_KINDS) + 2
 
 
-def is_free_variable_code(token: str) -> bool:
-    """Whether *token* is a ``10*m + p`` code referencing free variable ``abs(m) >= 2``."""
-    try:
-        value = float(token)
-    except ValueError:
-        return False
-    fvar, _ = split_fvar_and_parameter(value)
-    return abs(fvar) >= 2
+def _code_part(text: str) -> str:
+    """*text* before a ``!`` comment, right-stripped.
+
+    Per the SHELXL manual, "All characters following '!' ... in an
+    instruction line are ignored", so a trailing '=' continuation marker
+    must be detected *before* any '!' comment on the same line.
+    """
+    return text.partition('!')[0].rstrip()
+
+
+def _continues(text: str) -> bool:
+    """Whether *text* ends with a '=' continuation marker."""
+    return _code_part(text).endswith('=')
+
+
+def _token_count(text: str) -> int:
+    return sum(1 for _ in data_tokens(text))
 
 
 def _make_format(color: str | None = None, bold: bool = False) -> QTextCharFormat:
@@ -84,22 +79,6 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
         self.value_format = _make_format("#763127")
         self.occupancy_format = _make_format("#006400", bold=True)
 
-    @staticmethod
-    def _strip_inline_comment(text: str) -> str:
-        """Return *text* up to (excluding) a '!' comment, if any.
-
-        Per the SHELXL manual, "All characters following '!' ... in an
-        instruction line are ignored", so a trailing '=' continuation marker
-        must be detected *before* any '!' comment on the same line.
-        """
-        bang_pos = text.find('!')
-        return text if bang_pos == -1 else text[:bang_pos]
-
-    def _ends_with_continuation_marker(self, text: str) -> bool:
-        """Whether *text* is a '='-terminated continuation line, ignoring
-        any trailing '!' comment."""
-        return self._strip_inline_comment(text).rstrip().endswith('=')
-
     def _is_continuation_line(self) -> bool:
         """Whether the current block continues a preceding '='-terminated line.
 
@@ -108,33 +87,28 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
         multiple internal reformat passes Qt may perform on a block.
         """
         prev_block = self.currentBlock().previous()
-        return prev_block.isValid() and self._ends_with_continuation_marker(prev_block.text())
+        return prev_block.isValid() and _continues(prev_block.text())
 
-    def _continuation_root_keyword(self) -> str:
-        """Return the upper-cased first word of the line that started the
-        current '='-continuation chain (the "root" instruction line), or ''
-        if that root line is empty/unavailable.
-
-        A continuation chain can itself span several '='-terminated lines,
-        so this walks back to the earliest block in the unbroken chain.
-        """
-        block = self.currentBlock().previous()
+    def _continuation_root(self) -> tuple[str, int]:
+        """Return the root line and how many tokens precede this block."""
+        block = self.currentBlock()
+        offset = 0
         while True:
             earlier = block.previous()
-            if earlier.isValid() and self._ends_with_continuation_marker(earlier.text()):
-                block = earlier
-            else:
-                break
-        root_stripped = block.text().strip()
-        return root_stripped.split(None, 1)[0].upper() if root_stripped else ''
+            if not earlier.isValid() or not _continues(earlier.text()):
+                return block.text(), offset
+            offset += _token_count(earlier.text())
+            block = earlier
 
     def highlightBlock(self, text: str) -> None:
-        stripped = text.strip()
-        if not stripped:
+        self.setCurrentBlockState(0)
+        if not text.strip():
             return
 
         leading_ws = len(text) - len(text.lstrip())
         is_continuation = self._is_continuation_line()
+        code = _code_part(text)
+        continues = code.endswith('=')
 
         # ---------- Indented lines that are not continuations are comments
         # (per the SHELXL manual: "Other lines beginning with spaces are
@@ -147,31 +121,28 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
             self.setFormat(0, len(text), self.comment_format)
             return
 
+        root, offset = self._continuation_root() if is_continuation else (text, 0)
+        root_word = next(data_tokens(root), None)
+        upper_word = root_word.group().upper() if root_word else ''
+        base_keyword = upper_word.partition('_')[0]
+        atom_match = _ATOM_LINE.match(root)
+        is_atom = (base_keyword not in SHELX_KEYWORDS and atom_match is not None
+                   and (atom_match['coordinates'] is not None or is_continuation or continues))
         if is_continuation:
-            root_word = self._continuation_root_keyword()
-            if root_word == 'REM':
+            if base_keyword == 'REM':
                 self.setFormat(0, len(text), self.comment_format)
-            elif root_word == 'FVAR':
+            elif base_keyword == 'FVAR':
                 self.setFormat(0, len(text), self.occupancy_format)
-            elif root_word.split('_', 1)[0] in SHELX_KEYWORDS:
+            elif base_keyword in SHELX_KEYWORDS:
                 self.setFormat(0, len(text), self.value_format)
-            else:
-                # ---------- Continued atom line: every value is a U ----------
-                self._mark_free_variable_codes(text, lambda index: True)
         else:
-            first_word = stripped.split(None, 1)[0]
-            upper_word = first_word.upper()
-
-            # ---------- Comments ----------
-
-            if upper_word == 'REM':
+            if base_keyword == 'REM':
                 self.setFormat(0, len(text), self.comment_format)
                 return
 
             # ---------- Keywords (restraint names may carry a residue-class
             # suffix, e.g. SADI_CCF3, so only the part before '_' is matched). ----------
 
-            base_keyword = upper_word.split('_', 1)[0]
             if base_keyword in SHELX_KEYWORDS:
                 self.setFormat(leading_ws, len(base_keyword), self.keyword_format)
 
@@ -181,36 +152,27 @@ class ShelxSyntaxHighlighter(QSyntaxHighlighter):
                 if rest_start < len(text):
                     rest_format = self.occupancy_format if base_keyword == 'FVAR' else self.value_format
                     self.setFormat(rest_start, len(text) - rest_start, rest_format)
-                positions = FVAR_CODE_PARAMETERS.get(base_keyword)
-                if positions:
-                    self._mark_free_variable_codes(text, positions.__contains__)
-            else:
-                # ---------- Atom line: highlight the occupancy and every
-                # value tied to a free variable ----------
-
+            elif is_atom:
                 match = _ATOM_OCCUPANCY.match(text)
                 if match:
                     self.setFormat(match.start(2), len(match.group(2)), self.occupancy_format)
-                if _ATOM_LINE.match(text):
-                    self._mark_free_variable_codes(text, lambda index: index >= 2)
+
+        if is_atom or base_keyword in SHELX_KEYWORDS:
+            for position, match in enumerate(data_tokens(text), offset):
+                if free_variable_reference(None if is_atom else base_keyword, position, match.group()) is not None:
+                    self.setFormat(match.start(), len(match.group()), self.occupancy_format)
 
         # ---------- Line continuation (ignoring any trailing '!' comment) ----------
 
-        stripped_before_comment = self._strip_inline_comment(text).rstrip()
-        if stripped_before_comment.endswith('='):
-            self.setFormat(len(stripped_before_comment) - 1, 1, self.continuation_format)
+        if continues:
+            self.setFormat(len(code) - 1, 1, self.continuation_format)
+            # Qt only reformats the next block if the continuation context changes.
+            kind = 1 if is_atom else _BLOCK_KINDS.get(base_keyword, 0)
+            next_offset = offset + _token_count(text)
+            self.setCurrentBlockState(next_offset * _BLOCK_STATE_STRIDE + kind)
 
         # ---------- Trailing '!' comment (anywhere on the line) ----------
 
         bang_pos = text.find('!')
         if bang_pos != -1:
             self.setFormat(bang_pos, len(text) - bang_pos, self.comment_format)
-
-        self.setCurrentBlockState(0)
-
-    def _mark_free_variable_codes(self, text: str, takes_code) -> None:
-        """Give every free variable code at a token index accepted by
-        *takes_code* the occupancy format, ignoring a ``!`` comment."""
-        for index, match in enumerate(_TOKEN.finditer(self._strip_inline_comment(text))):
-            if takes_code(index) and is_free_variable_code(match.group()):
-                self.setFormat(match.start(), len(match.group()), self.occupancy_format)

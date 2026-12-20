@@ -27,7 +27,8 @@ output, are excluded: see :class:`AtomListSemantics` and
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import TYPE_CHECKING, Iterator
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from shelxfile.edit.card_meta import (
     AtomGrouping,

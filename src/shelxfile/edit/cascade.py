@@ -26,8 +26,9 @@ residues survives losing one of them untouched.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING
 
 from shelxfile.edit.brackets import BracketResolver
 from shelxfile.edit.card_meta import AtomGrouping, AtomListSemantics

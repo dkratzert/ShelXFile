@@ -485,6 +485,51 @@ def test_free_variable_tooltip_on_dfix_distance(qtbot):
     assert w.free_variable_tooltip(line, column + 5) is None  # the esd
 
 
+@pytest.mark.parametrize(('card', 'token', 'formula'), [
+    ('DFIX_CCF3 19.5 0.02 O1 C1', '19.5', '-0.5 \u00d7 fv(2) = <b>-0.240</b>'),
+    ('DFIX_CCF3 -24 0.02 O1 C1', '-24', '4 \u00d7 fv(2) = <b>1.924</b>'),
+    ('DANG_CCF3 -24 0.02 O1 C1', '-24', '4 \u00d7 fv(2) = <b>1.924</b>'),
+    ('CHIV_CCF3 -19.5 0.02 O1', '-19.5', '-0.5 \u00d7 (1 \u2212 fv(2)) = <b>-0.260</b>'),
+])
+def test_free_variable_tooltip_uses_shelxl_signed_factors(qtbot, card, token, formula):
+    w = _edited_widget(qtbot, {'DFIX_CCF3 1.44 0.02 O1 C1': card})
+    line, column = _line_and_column(w, card[:4], token)
+    tooltip = w.free_variable_tooltip(line, column)
+    assert tooltip is not None and formula in tooltip
+
+
+def test_free_variable_tooltip_on_direct_indices_but_not_literal_sigmas(qtbot):
+    w = _edited_widget(qtbot, {
+        'L.S. 10': 'L.S. 10\nABIN 2 9\nBASF 0.15\nEXTI 0\nSUMP 1 0.01 30.04 3 0.5 4 0.8 5',
+        'SADI_CCF3 0.04 O1 C2 O1 C3 O1 C4': 'SADI_CCF3 30.04 O1 C2 O1 C3 O1 C4',
+    })
+    line, column = _line_and_column(w, 'ABIN', ' 2')
+    assert w.free_variable_tooltip(line, column) == 'Free variable 2 = 0.481'
+    line, column = _line_and_column(w, 'ABIN', ' 9')
+    assert w.free_variable_tooltip(line, column) == 'Free variable 9 is not defined on FVAR'
+    line, column = _line_and_column(w, 'SUMP', ' 3 ')
+    assert w.free_variable_tooltip(line, column) == 'Free variable 3 = 0.558'
+    line, column = _line_and_column(w, 'SUMP', ' 4 ')
+    assert w.free_variable_tooltip(line, column) == 'Refinement parameter 4 (BASF 1)'
+    line, column = _line_and_column(w, 'SUMP', ' 5')
+    assert w.free_variable_tooltip(line, column) == 'Refinement parameter 5 (EXTI)'
+    for keyword in ('SUMP', 'SADI_CCF3 30.04'):
+        line, column = _line_and_column(w, keyword, '30.04')
+        assert w.free_variable_tooltip(line, column) is None
+
+
+@pytest.mark.parametrize(('card', 'keyword'), [
+    ('BEDE O1 C1 1.5 30.04 0.1 0.2', 'BEDE'),
+    ('LONE O1 2 30.04 0.1 0.2 1.5', 'LONE'),
+])
+def test_free_variable_tooltip_on_electron_density_parameters(qtbot, card, keyword):
+    w = _edited_widget(qtbot, {'L.S. 10': f'L.S. 10\n{card}'})
+    line, column = _line_and_column(w, keyword, '30.04')
+    assert w.free_variable_tooltip(line, column) == (
+        '<p style="white-space:pre">Free variable 3 = 0.558<br>'
+        '30.040 = 0.04 \u00d7 fv(3) = <b>0.022</b></p>')
+
+
 def test_free_variable_tooltip_on_a_continued_u_value(qtbot):
     w = _edited_widget(qtbot, {'0.01852   -0.00468': '21.00000   -0.00468'})
     line, column = _line_and_column(w, ' ', '21.00000')

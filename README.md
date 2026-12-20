@@ -937,6 +937,11 @@ never indexes the model directly and makes no parsing decisions of its own,
 so every toolbar action gets the same cascade handling and reporting as the
 API above.
 
+Free-variable references are bold green. Hover a reference in applied text
+to see its value or, for an encoded parameter, how it is calculated. This
+includes direct indices in `SUMP` and `ABIN`; literal numbers such as the
+standard deviation in `SADI 30.04` are not free-variable references.
+
 - **Apply** — re-parses the current text into a fresh document; on success
   it is swapped in and `model_changed` is emitted, on failure an inline
   error is shown and the old document is left untouched.

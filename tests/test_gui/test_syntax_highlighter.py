@@ -130,8 +130,13 @@ def test_free_variable_codes_on_an_atom_line_are_bold_green(editor):
     ('AFIX 43 0.93 11 31', '31'),
     ('HFIX 43 21 C1', '21'),
     ('DFIX 21 0.02 C1 C2', '21'),
+    ('DFIX 19.5 0.02 C1 C2', '19.5'),
     ('DANG_CCF3 31 C1 C3', '31'),
     ('CHIV 21 0.1 C1', '21'),
+    ('BEDE O1 C1 1.5 20.5 30.1 40.2', '30.1'),
+    ('LONE O1 2 20.5 30.1 40.2 1.5', '40.2'),
+    ('ABIN 2 3', '3'),
+    ('SUMP 1 0.01 30.04 3', '3'),
 ])
 def test_free_variable_codes_on_instruction_lines_are_bold_green(editor, line, token):
     editor.setPlainText(line)
@@ -142,10 +147,32 @@ def test_free_variable_codes_on_instruction_lines_are_bold_green(editor, line, t
     ('PART 21', '21'),               # the part number, not a sof
     ('AFIX 43 21', '21'),            # d does not take a free variable
     ('DFIX 1.44 21 C1 C2', '21'),    # s does not take one either
-    ('SADI 21 C1 C2 C3 C4', '21'),   # nor does SADI
+    ('SADI 30.04 O1 C2 O1 C3 O1 C4', '30.04'),
+    ('SUMP 1 0.01 30.04 3', '30.04'),  # a coefficient, not an index
+    ('LONE O1 2 0.3 0.1 0.2 1.5 30.04', '30.04'),  # angle
+    ('DFIX NaN 0.02 C1 C2', 'NaN'),
     ('AFIX 43 0.93 11 -1.2', '11'),  # m = 1 only fixes the value
     ('DFIX 21 0.02 C1 C2 ! 31', '31'),  # comment
 ])
 def test_numbers_not_tied_to_a_free_variable_stay_plain(editor, line, token):
     editor.setPlainText(line)
     assert not _is_bold_green(_format_at(editor, 0, line.rindex(token)))
+
+
+def test_free_variable_positions_continue_across_wrapped_instruction_lines(editor):
+    editor.setPlainText('SUMP 1 0.01 22 2= ! comment\n 31 3 =\n 41 4 ! 5')
+    for row in (1, 2):
+        assert not _is_bold_green(_format_at(editor, row, 1))  # coefficient
+        assert _is_bold_green(_format_at(editor, row, 4))  # index
+    assert not _is_bold_green(_format_at(editor, 2, 8))  # comment
+
+
+def test_editing_a_root_keyword_rehighlights_the_continued_parameter(editor):
+    from qtpy.QtGui import QTextCursor
+
+    editor.setPlainText('DFIX_4 =\n 21 C1 C2')
+    assert _is_bold_green(_format_at(editor, 1, 1))
+    cursor = QTextCursor(editor.document())
+    cursor.setPosition(4, QTextCursor.MoveMode.KeepAnchor)
+    cursor.insertText('SADI')
+    assert not _is_bold_green(_format_at(editor, 1, 1))

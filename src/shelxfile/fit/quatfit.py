@@ -353,16 +353,16 @@ def fit_fragment(fragment_atoms: list[list[float]], source_atoms: list[list[floa
 
     Parameters
     ----------
-    fragment_atoms: List
+    fragment_atoms: list
         complete set of atoms of a fragment
-    source_atoms: List
+    source_atoms: list
         subsection of fragment atoms
-    target_atoms: List
+    target_atoms: list
         target position for source_atoms
 
     Returns
     -------
-    rotated_fragment: List
+    rotated_fragment: list
         list of coordinates from the fitted fragment
     rmsd: float
         RMSD (root mean square deviation)
