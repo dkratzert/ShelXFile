@@ -84,6 +84,9 @@ try:
         extra_compile_args=base_compile,
         extra_link_args=omp_link,
         language="c++",
+        # A broken toolchain (e.g. missing libc++ headers) must not make the
+        # whole install fail; shelxfile falls back to the pure-Python SDM.
+        optional=True,
     )
 
     setup(ext_modules=[sdm_cpp_ext])
