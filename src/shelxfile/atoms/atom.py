@@ -277,6 +277,8 @@ class Atom:
 
     def _resolve_u_code(self, u: float) -> float:
         """Resolve the SHELXL ``10*m + p`` encoding of a U parameter."""
+        if abs(u) < FVAR_CODE_LIMIT:
+            return u
         return resolve_fvar_encoded_value(u, self.shx)
 
     def set_ueq(self, uvals: list[float]) -> float:
