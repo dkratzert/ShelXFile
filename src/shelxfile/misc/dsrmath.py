@@ -11,6 +11,7 @@ from __future__ import annotations
 #
 import random
 import string
+from fractions import Fraction
 from math import sqrt, radians, cos, sin, acos, degrees, floor
 from operator import sub, add
 from collections.abc import Iterator
@@ -537,8 +538,7 @@ class SymmetryElement:
             return float(string)
         except ValueError:
             if '/' in string:
-                string = string.replace('/', './') + '.'
-                return eval('{}'.format(string))
+                return float(Fraction(string))
 
     def _partition(self, symm: str, char: str) -> tuple[int, str]:
         parts = symm.partition(char)
