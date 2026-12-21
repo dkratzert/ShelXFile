@@ -958,7 +958,7 @@ class ShelxDocument:
     # ----------------------------------------------------------- refine
 
     def prepare_refinement(self, cycles: int | None = None,
-                           backup_before: bool = True) -> RefinementJob:
+                           backup_before: bool = True, *, anis: bool = False) -> RefinementJob:
         """A SHELXL run of the model as it is now, ready to start.
 
         Nothing is changed yet: the job holds a snapshot of the text and
@@ -966,11 +966,12 @@ class ShelxDocument:
         wait for SHELXL.  Only :meth:`RefinementJob.adopt` touches this
         document again, and it must be called on the thread that owns it.
 
+        :param anis: add ``ANIS`` to the refinement input, not the document.
         :raises RuntimeError: if no file is associated with this document.
         """
         if self._shx.resfile is None:
             raise RuntimeError('Cannot refine: this document has no file path (save it first).')
-        return RefinementJob(self, cycles=cycles, backup_before=backup_before)
+        return RefinementJob(self, cycles=cycles, backup_before=backup_before, anis=anis)
 
     def refine(self, cycles: int | None = None, backup_before: bool = True,
                output: Callable[[str], None] | None = None) -> bool:
@@ -1042,7 +1043,7 @@ class RefinementJob:
     """
 
     def __init__(self, document: ShelxDocument, *, cycles: int | None = None,
-                 backup_before: bool = True) -> None:
+                 backup_before: bool = True, anis: bool = False) -> None:
         shx = document.shelxfile
         self.document = document
         #: The model SHELXL refines, as text.
@@ -1050,6 +1051,7 @@ class RefinementJob:
         self.resfile = Path(cast(Path, shx.resfile)).resolve()
         self.cycles = cycles
         self.backup_before = backup_before
+        self.anis = anis
         self._encoding = shx.encoding
         self._debug = shx.debug
         self._verbose = shx.verbose
@@ -1076,7 +1078,7 @@ class RefinementJob:
         try:
             self.result = run_refinement(
                 self.text, self.resfile, cycles=self.cycles,
-                backup_before=self.backup_before, output=output,
+                backup_before=self.backup_before, output=output, anis=self.anis,
                 encoding=self._encoding, debug=self._debug, verbose=self._verbose)
         except Exception as exc:
             self.error = str(exc) or 'SHELXL refinement failed.'

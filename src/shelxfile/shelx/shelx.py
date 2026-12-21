@@ -1894,11 +1894,13 @@ class Shelxfile:
         @param atoms: Specify secific atoms or wildcards of atoms.
         @param residue: Specify a residue like ANIS_ABC with residue='ABC' or ANIS_* (residue='*')
         """
-        unit = cast(UNIT, self.unit)
+        unit = self.unit
+        if unit is None:
+            raise RuntimeError('Cannot insert ANIS: the model has no UNIT instruction.')
+        line = 'ANIS'
         if atoms:
-            self.add_line(unit.position, f'ANIS{"_" if residue else ""}{residue} {atoms}')
-        else:
-            self.add_line(unit.position, 'ANIS')
+            line = f'ANIS{"_" if residue else ""}{residue} {atoms}'
+        self.insert_into_reslist(unit.position + 1, line)
 
     @property
     def sum_formula_exact(self) -> str:

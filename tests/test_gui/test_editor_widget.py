@@ -9,9 +9,11 @@ boundary ``tests/test_layering.py`` guards (plan decision D-8b).
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
+from qtpy.QtCore import Qt
 from qtpy.QtWidgets import QVBoxLayout, QWidget
 
 from shelxfile import Shelxfile
@@ -323,20 +325,17 @@ def test_refine_applies_pending_text_edits_first(qtbot, widget):
 
 
 @pytest.fixture
-def refine_widget(qtbot):
+def refine_widget(qtbot, tmp_path):
     from shelxfile.refine.refine import find_shelxl_exe
 
     if not find_shelxl_exe():
         pytest.skip('SHELXL not found')
     resource_dir = Path('tests/resources/model_finished')
-    shutil.copy(resource_dir / 'p21c.res', '.')
-    shutil.copy(resource_dir / 'p21c.hkl', '.')
-    w = ShelxEditorWidget(ShelxDocument.from_file('p21c.res'))
+    shutil.copy(resource_dir / 'p21c.res', tmp_path)
+    shutil.copy(resource_dir / 'p21c.hkl', tmp_path)
+    w = ShelxEditorWidget(ShelxDocument.from_file(tmp_path / 'p21c.res'))
     qtbot.addWidget(w)
-    yield w
-    for suffix in ('.res', '.ins', '.lst', '.fcf', '.fcf6', '.cif', '.hkl', '.shx-bak'):
-        Path(f'p21c{suffix}').unlink(missing_ok=True)
-    shutil.rmtree('shxsaves', ignore_errors=True)
+    return w
 
 
 def _refine_and_wait(qtbot, widget, **kwargs) -> tuple[bool, str]:
@@ -351,6 +350,44 @@ def test_refine_button_loads_the_refined_result(qtbot, refine_widget):
     assert refine_widget.shelxfile is not old_shx
     assert refine_widget.editor.toPlainText() == refine_widget.document.text
     assert 'L.S. 1' in refine_widget.editor.toPlainText()
+
+
+@pytest.mark.parametrize('anis', [False, True], ids=['plain-click', 'ctrl-click'])
+def test_refine_button_only_adds_anis_for_ctrl_click(qtbot, refine_widget, tmp_path, anis):
+    document = refine_widget.document
+    atom = document.shelxfile.atoms.get_atom_by_name('GA1')
+    assert atom is not None
+    document.set_uvals([(atom, [atom.ueq])])
+    before = document.text
+    modifier = Qt.KeyboardModifier.ControlModifier if anis else Qt.KeyboardModifier.NoModifier
+
+    with qtbot.waitSignal(refine_widget.refine_finished, timeout=60000) as blocker:
+        qtbot.mouseClick(refine_widget.refine_button, Qt.MouseButton.LeftButton, modifier)
+        assert document.text == before
+
+    assert tuple(blocker.args) == (True, '')
+    assert ('ANIS' in (tmp_path / 'p21c.ins').read_text().splitlines()) is anis
+    atoms = document.shelxfile.atoms
+    atom = atoms.get_atom_by_name('GA1')
+    assert atom is not None and atom.is_anisotropic is anis
+    if anis:
+        assert all(atom.is_anisotropic for atom in atoms if not (atom.is_hydrogen or atom.qpeak))
+    assert atoms.hydrogen_atoms and all(atom.is_isotropic for atom in atoms.hydrogen_atoms)
+    assert document.undo().label == 'Refine (SHELXL)'
+    assert document.text == before
+
+
+@pytest.mark.skipif(sys.platform != 'darwin', reason='Cocoa maps physical Ctrl-click to a context menu')
+def test_macos_ctrl_click_refines_anisotropically(qtbot, widget, monkeypatch):
+    refinements = []
+    monkeypatch.setattr(widget, 'refine', lambda *, anis: refinements.append(anis))
+    with qtbot.waitExposed(widget):
+        widget.show()
+    button = widget.refine_button
+    pos = button.mapTo(widget, button.rect().center())
+    for modifier in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.MetaModifier):
+        qtbot.mouseClick(widget.windowHandle(), Qt.MouseButton.RightButton, modifier, pos)
+    assert refinements == [True]
 
 
 def test_refine_does_not_block(qtbot, refine_widget):

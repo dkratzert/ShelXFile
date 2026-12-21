@@ -31,12 +31,14 @@ the same structure in 3D. Two hooks make that integration a single
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from qtpy.QtCore import QEvent, QObject, Qt, Signal
 from qtpy.QtGui import (
     QColor,
+    QContextMenuEvent,
     QFont,
     QFontMetricsF,
     QHelpEvent,
@@ -44,6 +46,7 @@ from qtpy.QtGui import (
     QTextCursor,
 )
 from qtpy.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -104,6 +107,7 @@ class ShelxEditorToolbar(QWidget):
         self.add_restraint_button = QPushButton('Add restraint…')
         self.delete_restraint_button = QPushButton('Delete selected restraint')
         self.refine_button = QPushButton('Refine (SHELXL)')
+        self.refine_button.setToolTip('Ctrl-click to refine all non-hydrogen atoms anisotropically.')
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -200,6 +204,8 @@ class ShelxEditorWidget(QWidget):
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
         self.editor.viewport().installEventFilter(self)
+        if sys.platform == 'darwin':
+            self.refine_button.installEventFilter(self)
         self._set_actions_enabled(False)
 
     # Kept as attributes for hosts that wired themselves to the buttons
@@ -375,6 +381,17 @@ class ShelxEditorWidget(QWidget):
     # ------------------------------------------------- free variable hover
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (watched is self.refine_button and self.refine_button.isEnabled()
+                and isinstance(event, QContextMenuEvent)
+                and event.reason() == QContextMenuEvent.Reason.Mouse):
+            # Cocoa normally delivers physical Control-click as a context-menu event.
+            ctrl = (Qt.KeyboardModifier.ControlModifier
+                    if QApplication.testAttribute(Qt.ApplicationAttribute.AA_MacDontSwapCtrlAndMeta)
+                    else Qt.KeyboardModifier.MetaModifier)
+            if event.modifiers() & ctrl:
+                event.accept()
+                self.refine(anis=True)
+                return True
         if watched is self.editor.viewport() and event.type() == QEvent.Type.ToolTip:
             assert isinstance(event, QHelpEvent)
             text = self._free_variable_tooltip_at(event.pos())
@@ -598,7 +615,8 @@ class ShelxEditorWidget(QWidget):
 
     # --------------------------------------------------------------- refine
 
-    def refine(self, cycles: int | None = None, backup_before: bool = True) -> bool:
+    def refine(self, cycles: int | None = None, backup_before: bool = True,
+               *, anis: bool = False) -> bool:
         """
         Start refining the model with SHELXL in the background.
 
@@ -616,6 +634,8 @@ class ShelxEditorWidget(QWidget):
         SHELXL executable, or a failed refinement) the document is left
         untouched and the error is shown via the inline error label.
 
+        :param anis: add ``ANIS`` to this run's input to refine non-hydrogen
+            atoms anisotropically.
         :returns: whether SHELXL was started.
         """
         if self._document is None or self.is_refining:
@@ -623,7 +643,8 @@ class ShelxEditorWidget(QWidget):
         if self._dirty_since_apply and not self.apply():
             return False
         try:
-            job = self._document.prepare_refinement(cycles=cycles, backup_before=backup_before)
+            job = self._document.prepare_refinement(
+                cycles=cycles, backup_before=backup_before, anis=anis)
         except RuntimeError as exc:
             self.refine_started.emit()
             self._end_refinement(False, str(exc))
@@ -685,7 +706,10 @@ class ShelxEditorWidget(QWidget):
             False, 'Another model was loaded; the running refinement will not be loaded.')
 
     def _on_refine_clicked(self) -> None:
-        self.refine()
+        ctrl = Qt.KeyboardModifier.ControlModifier
+        if sys.platform == 'darwin':
+            ctrl |= Qt.KeyboardModifier.MetaModifier
+        self.refine(anis=bool(QApplication.keyboardModifiers() & ctrl))
 
     # -------------------------------------------- Fastmolwidget integration
 

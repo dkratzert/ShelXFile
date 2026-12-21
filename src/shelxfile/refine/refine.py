@@ -319,7 +319,7 @@ def _backup_res_file(res: Path) -> Path:
 def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
                    backup_before: bool = True, output: Callable[[str], None] | None = None,
                    encoding: str = 'utf-8', shelxpath: str | None = None,
-                   debug: bool = False, verbose: bool = False) -> Shelxfile:
+                   debug: bool = False, verbose: bool = False, anis: bool = False) -> Shelxfile:
     """Refine the model in *text* with SHELXL and return the refined model.
 
     Safe to call on any thread: it works on a model parsed from *text* rather
@@ -332,6 +332,7 @@ def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
     read back.  If SHELXL fails, the previous ``.res`` is restored.
 
     :param cycles: overrides the number of least-squares cycles.
+    :param anis: add ``ANIS`` to the ``.ins`` file for this run.
     :param backup_before: back up the ``.res`` before SHELXL overwrites it.
     :param output: called with every raw line SHELXL writes to its console
         (newline included), from the calling thread, while it runs.
@@ -356,6 +357,8 @@ def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
         shx.cycles.number = cycles
     ref = ShelxlRefine(shx, resfile, shelxpath=exe)
     ref.remove_acta_card(shx.acta)
+    if anis:
+        shx.insert_anis()
     shx.write_shelx_file(directory / f'{stem}.ins')
 
     res = directory / f'{stem}.res'
