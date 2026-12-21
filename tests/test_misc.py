@@ -1,6 +1,60 @@
 from unittest import TestCase
 
-from shelxfile.misc.misc import range_resolver, wrap_line, multiline_test, chunks, find_line, eigenvals
+from shelxfile.misc.misc import range_resolver, wrap_line, multiline_test, chunks, find_line, eigenvals, \
+    split_fvar_and_parameter, flatten, vol_tetrahedron, ResList
+
+
+class TestSplitFvarAndParameter(TestCase):
+    def test_split_fvar_and_parameter(self):
+        cases = [
+            (30.5, (3, 0.5)),
+            (31.0, (3, 1.0)),
+            (-30.5, (-3, -0.5)),
+            (11.0, (1, 1.0)),
+            (-11.0, (-1, -1.0)),
+            (-10.33333333, (-1, -0.33333333)),
+            (19.5, (2, -0.5)),
+            (-29.5, (-3, 0.5)),
+        ]
+        for parameter, expected in cases:
+            with self.subTest(parameter=parameter):
+                self.assertEqual(expected, split_fvar_and_parameter(parameter))
+
+
+class TestFlatten(TestCase):
+    def test_flatten_nested_lists(self):
+        self.assertEqual(['wer', 234, 'brdt5', 'dfg', 21, 34, 5, 'fhg', 4],
+                         flatten([['wer', 234, 'brdt5'], ['dfg'], [[21, 34, 5], ['fhg', 4]]]))
+
+
+class TestVolTetrahedron(TestCase):
+    def test_volume_of_benzene_ring_atoms(self):
+        cell = (10.5086, 20.9035, 20.5072, 90, 94.13, 90)
+        a = (0.838817, 0.484526, 0.190081)  # a is displaced by 0.01
+        b = (0.875251, 0.478410, 0.256955)
+        c = (0.789290, 0.456520, 0.301616)
+        d = (0.674054, 0.430194, 0.280727)
+        self.assertEqual(0.0633528, round(vol_tetrahedron(a, b, c, d, cell), 7))
+
+    def test_volume_of_orthogonal_points(self):
+        self.assertAlmostEqual(5 / 6, vol_tetrahedron((3, 2, 1), (1, 2, 4), (4, 0, 3), (1, 1, 7)))
+
+
+class TestResList(TestCase):
+    def test_empty_list(self):
+        res = ResList()
+        self.assertEqual('', repr(res))
+        self.assertTrue(res.is_empty())
+
+    def test_append_and_add(self):
+        res = ResList()
+        res.append('zweiter')
+        res.add('erster')
+        res.add('dritter')
+        res.append('vierter')
+        self.assertEqual(4, res.size)
+        self.assertEqual('vierter', res.tail.get_data())
+        self.assertEqual('dritter\nerster\nzweiter\nvierter', repr(res))
 
 
 class Test(TestCase):

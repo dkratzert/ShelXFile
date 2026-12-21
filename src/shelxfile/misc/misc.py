@@ -132,23 +132,6 @@ def split_fvar_and_parameter(parameter: float) -> tuple[int, float]:
     """
     Returns the free variable and value of a given parameter e.g. 30.5 for the occupancy.
     :return (fvar: int, value: float)
-
-    >>> split_fvar_and_parameter(30.5)
-    (3, 0.5)
-    >>> split_fvar_and_parameter(31.0)
-    (3, 1.0)
-    >>> split_fvar_and_parameter(-30.5)
-    (-3, -0.5)
-    >>> split_fvar_and_parameter(11.0)
-    (1, 1.0)
-    >>> split_fvar_and_parameter(-11.0)
-    (-1, -1.0)
-    >>> split_fvar_and_parameter(-10.33333333)
-    (-1, -0.33333333)
-    >>> split_fvar_and_parameter(19.5)
-    (2, -0.5)
-    >>> split_fvar_and_parameter(-29.5)
-    (-3, 0.5)
     """
     fvar = int(abs(parameter) + 5) // 10
     if parameter < 0:
@@ -188,9 +171,6 @@ def flatten(lis: Iterable) -> list:
     """
     Given a list, possibly nested to any level, return it flattened.
     From: http://code.activestate.com/recipes/578948-flattening-an-arbitrarily-nested-list-in-python/
-
-    >>> flatten([['wer', 234, 'brdt5'], ['dfg'], [[21, 34,5], ['fhg', 4]]])
-    ['wer', 234, 'brdt5', 'dfg', 21, 34, 5, 'fhg', 4]
     """
     new_lis = []
     for item in lis:
@@ -219,15 +199,6 @@ def vol_tetrahedron(a: list, b: list, c: list, d: list, cell: list | None = None
     [u,v,w] = | 1, -2, 2| = 24-3-12 = 5
               |-2, -1, 6|
     V = 1/6*5
-    >>> cell = (10.5086, 20.9035, 20.5072, 90, 94.13, 90)
-    >>> a = (0.838817,   0.484526,   0.190081) # a ist um 0.01 ausgelenkt
-    >>> b = (0.875251,   0.478410,   0.256955)
-    >>> c = (0.789290,   0.456520,   0.301616)
-    >>> d = (0.674054,   0.430194,   0.280727)
-    >>> print('volume of Benzene ring atoms:')
-    volume of Benzene ring atoms:
-    >>> print(round(vol_tetrahedron(a, b, c, d, cell), 7))
-    0.0633528
     """
     A = [float(i) for i in a]
     B = [float(i) for i in b]
@@ -321,24 +292,6 @@ class ResList:
     """
 
     def __init__(self) -> None:
-        """
-        >>> res = ResList()
-        >>> res
-        <BLANKLINE>
-        >>> res.append('zweiter')
-        >>> res.add('erster')
-        >>> res.add('dritter')
-        >>> res.append('vierter')
-        >>> res.size
-        4
-        >>> res.tail.get_data()
-        'vierter'
-        >>> res
-        dritter
-        erster
-        zweiter
-        vierter
-        """
         self.head: TextLine | None = None
         self.tail: TextLine | None = None
         self.size: int = 0
