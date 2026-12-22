@@ -234,6 +234,27 @@ def test_column_mode_delete_and_backspace_apply_to_all_lines(qtbot, widget):
     assert widget.editor.toPlainText() == 'ad\nxw\np'
 
 
+def test_column_mode_respects_read_only(qtbot, widget):
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.setPlainText('abcd\nxyzw')
+    cursor = QTextCursor(widget.editor.document().findBlockByNumber(0))
+    cursor.setPosition(cursor.position() + 2)
+    widget.editor.setTextCursor(cursor)
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    widget.editor.setReadOnly(True)
+
+    qtbot.keyClicks(widget.editor, 'Q')
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Delete)
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Backspace)
+
+    assert widget.editor.toPlainText() == 'abcd\nxyzw'
+
+
 def test_column_mode_horizontal_movement_and_edit_are_one_undo_step(qtbot, widget):
     from qtpy.QtGui import QTextCursor
 

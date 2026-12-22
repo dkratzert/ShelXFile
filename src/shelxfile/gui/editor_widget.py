@@ -158,6 +158,9 @@ class ColumnTextEdit(QPlainTextEdit):
             event.accept()
             return
         if event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
+            if self.isReadOnly():
+                super().keyPressEvent(event)
+                return
             self._delete_column(backspace=event.key() == Qt.Key.Key_Backspace)
             event.accept()
             return
@@ -169,7 +172,8 @@ class ColumnTextEdit(QPlainTextEdit):
             | Qt.KeyboardModifier.MetaModifier
             | Qt.KeyboardModifier.AltModifier
         )
-        if (text and not modifiers & blocked_modifiers
+        if (text and not self.isReadOnly()
+                and not modifiers & blocked_modifiers
                 and not any(char in text for char in '\r\n\t')):
             self._insert_column_text(text)
             event.accept()
