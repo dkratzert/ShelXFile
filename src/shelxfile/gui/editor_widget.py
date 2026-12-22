@@ -893,7 +893,7 @@ def main(argv: list[str] | None = None) -> int:
     editor = ShelxEditorWidget(document)
     editor.model_changed.connect(lambda model: print(f'*** Model updated ({len(model.atoms)} atoms) ***'))
     editor.parse_error.connect(lambda message, line: print(f'*** Parse error: {message} ***'))
-    editor.atom_selected.connect(lambda name: print(f'Selected atom: {name}'))
+    # editor.atom_selected.connect(lambda name: print(f'*** Selected atom: {name}'))
 
     window = QMainWindow()
     window.setWindowTitle(f'ShelxEditorWidget \u2014 {resfile}')
