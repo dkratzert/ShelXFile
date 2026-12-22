@@ -1,7 +1,9 @@
 import shutil
 from pathlib import Path
 from shutil import which
+from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import MagicMock, patch
 
 from shelxfile import Shelxfile
 from shelxfile.refine.refine import get_xl_version_string, find_shelxl_exe
@@ -72,6 +74,66 @@ class TestWeightConvergenceWithoutRefinement(TestCase):
         shx = Shelxfile()
         shx.read_string('WGHT 0.1 0\nHKLF 4\nEND\nWGHT 0.2 1\n')
         self.assertFalse(shx.refine_weight_convergence())
+
+
+class TestRefineInTemporaryDirectory(TestCase):
+    """SHELXL is faked, so these run without it."""
+
+    def setUp(self) -> None:
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name).resolve() / 'a_very_long_structure_directory_name'
+        self.directory.mkdir()
+        self.res = self.directory / 'structure.res'
+        self.res.write_text('L.S. 4\n+../frag.dfx\nHKLF 4\nEND\n')
+        self.res.with_suffix('.hkl').touch()
+        (self.directory.parent / 'frag.dfx').write_text('REM fragment\n')
+        self.shx = Shelxfile()
+        self.shx.read_file(self.res)
+
+    def refine_with_fake_shelxl(self, returncode: int) -> None:
+        def fake_popen(command, cwd, **_):
+            self.work_directory = cwd
+            self.name = name = command[-1]
+            self.assertTrue((cwd / f'{name}.ins').is_file())
+            self.assertTrue((cwd / f'{name}.hkl').is_file())
+            self.assertTrue((cwd / '../frag.dfx').is_file())
+            (cwd / f'{name}.res').write_text('REM refined\nHKLF 4\nEND\n')
+            (cwd / f'{name}.lst').write_text('listing\n' * 10)
+            process = MagicMock(returncode=returncode, stdout=[])
+            process.__enter__.return_value = process
+            return process
+
+        with patch('shelxfile.refine.refine.find_shelxl_exe', return_value='shelxl'), \
+                patch('shelxfile.refine.refine.subprocess.Popen', side_effect=fake_popen):
+            self.shx.refine()
+
+    def test_results_are_copied_back_under_the_original_name(self):
+        self.refine_with_fake_shelxl(returncode=0)
+        self.assertEqual('structure', self.name)
+        self.assertIn('REM refined', self.res.read_text())
+        self.assertTrue(self.res.with_suffix('.lst').is_file())
+        self.assertTrue(self.res.with_suffix('.ins').is_file())
+        self.assertTrue(self.res.with_suffix('.shx-bak').is_file())
+        self.assertFalse(self.work_directory.exists())
+
+    def test_too_long_name_is_truncated_for_shelxl_only(self):
+        # 101 bytes, and the limit of 76 falls into the middle of an "ö".
+        long_res = self.res.with_name('-a' + 'ö' * 50 + '.res')
+        self.res.rename(long_res)
+        self.res.with_suffix('.hkl').rename(long_res.with_suffix('.hkl'))
+        self.res = long_res
+        self.shx.read_file(self.res)
+        self.refine_with_fake_shelxl(returncode=0)
+        self.assertEqual('a' + 'ö' * 37, self.name)
+        self.assertIn('REM refined', self.res.read_text())
+
+    def test_failed_refinement_keeps_the_res_file(self):
+        before = self.res.read_text()
+        with self.assertRaises(SystemExit):
+            self.refine_with_fake_shelxl(returncode=1)
+        self.assertEqual(before, self.res.read_text())
+        self.assertTrue(self.res.with_suffix('.lst').is_file())
 
 
 class TestRefineFinishedmodel(TestCase):

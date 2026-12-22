@@ -722,7 +722,11 @@ These values are parsed from `REM` lines written by SHELXL into `.res` files:
 
 ### Refinement (Requires SHELXL)
 
-No matter if you loaded a `.res` or `.ins` file, `refine()` runs SHELXL on the `Shelxfile` object:
+No matter if you loaded a `.res` or `.ins` file, `refine()` runs SHELXL on the `Shelxfile` object.
+The `.hkl` file is expected next to the loaded file, and the results are written there, independent of the
+current directory. SHELXL itself runs in a temporary directory, so that long directory names don't hinder the
+refinement. File names longer than SHELXL can handle (76 bytes) are truncated there; the results get the original
+name again:
 
 ```python
 >>> shx.insert_anis()

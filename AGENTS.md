@@ -145,7 +145,7 @@ ty check src/shelxfile/
 The project uses `uv` (`uv.lock` present). Dev deps (`pytest`, `ruff`, `ty`) live under `[dependency-groups] dev` in `pyproject.toml`. Metadata is in `pyproject.toml`; `setup.py` handles only the optional C++ extension.
 
 ## Integration Points
-- **SHELXL binary** (`shx.refine()`): looks for `shelxl` or `xl` on `PATH`; writes a `.ins` file, runs the binary, then reloads the `.res` output.
+- **SHELXL binary** (`shx.refine()`): looks for `shelxl` or `xl` on `PATH`; writes a `.ins` file next to the `.res`, runs the binary in a temporary directory (SHELXL limits path lengths; names over 76 bytes are truncated there), copies the results back, then reloads the `.res` output.
 - **CIF export** (`shx.to_cif()`): uses `src/shelxfile/cif/cif_template.tmpl`; a custom template path can be passed.
 - **DSR integration**: `REM DSR PUT/REPLACE` lines are collected into `shx.dsrlines` / `shx.dsrline_nums` for use by the DSR fragment-fitting tool.
 - **Include files**: `+filename` lines in `.res` files are inlined during `read_file()`; recursive inclusion is detected and raises `ValueError`.

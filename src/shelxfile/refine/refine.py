@@ -14,14 +14,27 @@ import subprocess
 import sys
 from pathlib import Path
 from shutil import copyfile, which
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from shelxfile import Shelxfile
-from shelxfile.misc.misc import find_line, remove_file, sep_line
+from shelxfile.misc.misc import find_line, sep_line
 from shelxfile.shelx.cards import ACTA
+
+#: Longest file name (without ending, in bytes) SHELXL can handle. With longer
+#: names it cuts off the file endings.
+_MAX_NAME_LENGTH = 76
+
+
+def _shelxl_name(stem: str) -> str:
+    """The name SHELXL runs on: *stem*, shortened as far as SHELXL needs it."""
+    # A leading dash would make SHELXL read the name as an option.
+    encoded = os.fsencode(stem.lstrip('-'))[:_MAX_NAME_LENGTH]
+    # 'ignore' drops a multibyte character that was cut in half.
+    return encoded.decode(sys.getfilesystemencoding(), errors='ignore') or 'shx'
 
 
 def get_xl_version_string(exe: str) -> str:
@@ -87,8 +100,10 @@ class ShelxlRefine:
         self.shx = shx
         self.shelxpath = shelxpath
         self.resfile_name = resfile_path.stem
+        #: All files of the refinement live next to the res file.
+        self.directory = resfile_path.resolve().parent
         self._shelx_command = find_shelxl_exe(shelxpath)
-        self.backup_file = os.path.abspath(str(self.resfile_name + '.shx-bak'))
+        self.backup_file = self.directory / f'{self.resfile_name}.shx-bak'
         self._acta_card = ''  # stores the ACTA values if acta is removed before refinement
 
         if not self._shelx_command:
@@ -137,38 +152,21 @@ class ShelxlRefine:
         now = datetime.datetime.now()
         timestamp = (str(now.year) + '_' + str(now.month) + '_' + str(now.day) + '_' +
                      str(now.hour) + '-' + str(now.minute) + '-' + str(now.second))
-        resfile = os.path.abspath(str(self.resfile_name + '.res'))
-        bakup_dir = os.path.abspath(os.path.dirname(resfile)) + os.path.sep + os.path.relpath('shxsaves')
+        resfile = self.directory / f'{self.resfile_name}.res'
+        bakup_dir = self.directory / 'shxsaves'
         try:
             copyfile(resfile, self.backup_file)
         except OSError:
             print(f'*** Unable to make backup file from {resfile}. ***')
             sys.exit()
-        if not os.path.exists(bakup_dir):
-            try:
-                os.makedirs(bakup_dir)
-            except OSError:
-                print(f'*** Unable to create backup directory {bakup_dir}. ***')
         try:
-            copyfile(resfile,
-                     bakup_dir + os.path.sep + os.path.split(self.resfile_name)[1] + '_' + timestamp + '.res')
+            bakup_dir.mkdir(exist_ok=True)
+        except OSError:
+            print(f'*** Unable to create backup directory {bakup_dir}. ***')
+        try:
+            copyfile(resfile, bakup_dir / f'{self.resfile_name}_{timestamp}.res')
         except OSError:
             print(f'\n*** Unable to make backup file from {resfile} in shxsaves. ***')
-
-    def restore_shx_file(self) -> None:
-        """
-        restores filename from backup
-        """
-        resfile = os.path.abspath(str(self.resfile_name + '.res'))
-        try:
-            print('*** Restoring previous res file. ***')
-            copyfile(self.backup_file, resfile)
-        except OSError:
-            print(f'Unable to restore res file from {self.backup_file}.')
-        try:
-            remove_file(self.backup_file)
-        except OSError:
-            print(f'Unable to delete backup file {self.backup_file}.')
 
     def pretty_shx_output(self, out: str) -> None:
         """
@@ -208,42 +206,27 @@ class ShelxlRefine:
             return
         if anis:
             self.shx.insert_anis()
-        status = True
-        resfile = self.resfile_name + '.res'
-        hklfile = self.resfile_name + '.hkl'
-        current_path = Path('.').resolve()
-        # Go into path of resfile:
-        os.chdir(Path(resfile).parent)
-        if not os.path.exists(hklfile):
+        hklfile = self.directory / f'{self.resfile_name}.hkl'
+        if not hklfile.exists():
             print('You need a proper hkl file to run SHELXL.')
             sys.exit()
-        command_line = [f'{self._shelx_command}', f"-b{self.get_b_array()}",
-                        f'{self.resfile_name}']
         if backup_before:
             self.backup_shx_file()
         print(sep_line)
-        print(' Running SHELXL with "{}" and "{}"'.format(' '.join(command_line), self.shx.cycles))
-        with subprocess.Popen(command_line, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1,
-                              universal_newlines=True) as p:
-            for line in p.stdout.readlines():
-                # output only the most importand things from shelxl:
-                self.pretty_shx_output(line)
-        lstfile = Path(f'{self.resfile_name}.lst')
-        if lstfile.exists() and lstfile.is_file():
-            self.check_refinement_results(lstfile.read_text('latin1').splitlines(keepends=False))
-        # Go back to the path before
-        os.chdir(current_path)
-        if p.returncode != 0:
-            status = False
-        if os.stat(resfile).st_size < 10:
-            # status is False if shelx was unsecessful
-            status = False
-        if not status:
+        print(f' Running SHELXL "{self._shelx_command}" on "{self.resfile_name}" with "{self.shx.cycles}"')
+        success = run_in_temporary_directory(self._shelx_command,
+                                             self.directory / f'{self.resfile_name}.ins',
+                                             b_array=self.get_b_array(),
+                                             # output only the most importand things from shelxl:
+                                             output=self.pretty_shx_output)
+        if not success:
             print(sep_line)
             print('\nError: SHELXL terminated unexpectedly.')
             print('Check for errors in your SHELX input file!\n')
-            self.restore_shx_file()
             sys.exit()
+        lstfile = self.directory / f'{self.resfile_name}.lst'
+        if lstfile.is_file():
+            self.check_refinement_results(lstfile.read_text('latin1').splitlines(keepends=False))
 
     def check_refinement_results(self, list_file: list[str]) -> bool | None:
         """
@@ -292,7 +275,59 @@ class ShelxlRefine:
                   )
 
 
-def _backup_res_file(res: Path) -> Path:
+def run_in_temporary_directory(exe: str, insfile: Path, *, b_array: int,
+                               output: Callable[[str], None] | None = None) -> bool:
+    """Run SHELXL on *insfile* in a temporary directory.
+
+    SHELXL limits the length of file and directory names. Its input files are
+    copied to the temporary directory, too long names are truncated there, and
+    its output files are copied back next to *insfile* under the original name.
+    The ``.res`` file is only copied back if SHELXL succeeded.
+
+    :param output: called with every line SHELXL writes to its console.
+    :returns: whether SHELXL succeeded.
+    """
+    input_suffixes = ('.hkl', '.fab')
+    name = _shelxl_name(insfile.stem)
+    includes = [Path(line.lstrip('+').strip())
+                for line in insfile.read_text(errors='replace').splitlines() if line.startswith('+')]
+    if os.path.dirname(exe):
+        exe = os.path.abspath(exe)
+    with TemporaryDirectory(prefix='shx') as tmp:
+        # Deep enough that "+../file" includes stay inside the temporary directory.
+        depth = max((include.parts.count('..') for include in includes), default=0)
+        work = Path(tmp, *['up'] * depth)
+        work.mkdir(parents=True, exist_ok=True)
+        copyfile(insfile, work / f'{name}.ins')
+        for suffix in input_suffixes:
+            if insfile.with_suffix(suffix).is_file():
+                copyfile(insfile.with_suffix(suffix), work / f'{name}{suffix}')
+        for include in includes:
+            source = insfile.parent / include
+            if not include.is_absolute() and source.is_file():
+                (work / include).parent.mkdir(parents=True, exist_ok=True)
+                copyfile(source, work / include)
+        # A console window would flash up for every run from a GUI program.
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if sys.platform == 'win32' else 0
+        with subprocess.Popen([exe, f'-b{b_array}', name], cwd=work, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                              bufsize=1, text=True, encoding='latin-1',
+                              errors='replace', creationflags=flags) as process:
+            assert process.stdout is not None
+            for line in process.stdout:
+                if output is not None:
+                    output(line)
+        res = work / f'{name}.res'
+        success = process.returncode == 0 and res.is_file() and res.stat().st_size >= 10
+        for result in work.iterdir():
+            # Not glob(), names may contain characters like "[".
+            if result.stem != name or result.suffix in (*input_suffixes, '.ins') or (result == res and not success):
+                continue
+            copyfile(result, insfile.with_suffix(result.suffix))
+    return success
+
+
+def _backup_res_file(res: Path) -> None:
     """Copy *res* to ``<stem>.shx-bak`` and to ``shxsaves/``, next to it.
 
     The same backups :meth:`ShelxlRefine.backup_shx_file` makes, but with
@@ -313,7 +348,6 @@ def _backup_res_file(res: Path) -> Path:
         copyfile(res, saves / f'{res.stem}_{timestamp}.res')
     except OSError:
         print(f'*** Unable to make backup file from {res} in shxsaves. ***')
-    return backup
 
 
 def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
@@ -328,8 +362,9 @@ def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
     :class:`RuntimeError` instead of :func:`sys.exit`.
 
     *text* is written as ``<stem>.ins`` next to *resfile* without its
-    ``ACTA`` card, SHELXL is run on it, and the ``<stem>.res`` it writes is
-    read back.  If SHELXL fails, the previous ``.res`` is restored.
+    ``ACTA`` card, SHELXL is run on it (see :func:`run_in_temporary_directory`),
+    and the ``<stem>.res`` it writes is read back.  If SHELXL fails, the
+    previous ``.res`` stays untouched.
 
     :param cycles: overrides the number of least-squares cycles.
     :param anis: add ``ANIS`` to the ``.ins`` file for this run.
@@ -362,25 +397,14 @@ def run_refinement(text: str, resfile: str | Path, *, cycles: int | None = None,
     shx.write_shelx_file(directory / f'{stem}.ins')
 
     res = directory / f'{stem}.res'
-    backup = _backup_res_file(res) if backup_before and res.exists() else None
-    command = [exe, f'-b{ref.get_b_array()}', stem]
-    # A console window would flash up for every run from a GUI program.
-    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if sys.platform == 'win32' else 0
+    if backup_before and res.exists():
+        _backup_res_file(res)
     try:
-        with subprocess.Popen(command, cwd=directory, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                              bufsize=1, text=True, encoding='latin-1',
-                              errors='replace', creationflags=flags) as process:
-            assert process.stdout is not None
-            for line in process.stdout:
-                if output is not None:
-                    output(line)
+        success = run_in_temporary_directory(exe, directory / f'{stem}.ins',
+                                             b_array=ref.get_b_array(), output=output)
     except OSError as exc:
-        raise RuntimeError(f'Could not start SHELXL ({exe}): {exc}') from exc
-    if process.returncode != 0 or not res.exists() or res.stat().st_size < 10:
-        if backup is not None:
-            copyfile(backup, res)
-            backup.unlink(missing_ok=True)
+        raise RuntimeError(f'Could not run SHELXL ({exe}): {exc}') from exc
+    if not success:
         raise RuntimeError('SHELXL terminated unexpectedly. '
                            'Check for errors in your SHELX input file!')
 

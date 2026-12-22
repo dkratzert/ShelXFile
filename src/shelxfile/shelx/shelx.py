@@ -1557,13 +1557,15 @@ class Shelxfile:
         return sdm.pack_unit_cell(with_qpeaks=with_qpeaks)
 
     def refine(self, cycles: int | None = None, backup_before: bool = True) -> bool:
+        """
+        Refines the structure with SHELXL and writes the results next to the loaded file.
+        """
         if self.resfile:
-            filen = self.resfile.stem
             if cycles is not None:
                 cast(LSCycles, self.cycles).number = cycles
             ref = ShelxlRefine(self, self.resfile)
             ref.remove_acta_card(cast(ACTA, self.acta))
-            self.write_shelx_file(filen + '.ins')
+            self.write_shelx_file(self.resfile.with_suffix('.ins'))
             ref.run_shelxl(backup_before=backup_before)
             self.reload()
             ref.restore_acta_card()
