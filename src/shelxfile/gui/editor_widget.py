@@ -69,7 +69,9 @@ from shelxfile.edit.free_variables import (
     free_variable_reference,
     sump_parameter_name,
 )
+from shelxfile.gui.column_text_edit import ColumnTextEdit
 from shelxfile.gui.syntax_highlighter import ShelxSyntaxHighlighter
+from shelxfile.misc.misc import multiline_test
 from shelxfile.shelx.cards import SUMP, Command, FVARs, Restraint
 
 if TYPE_CHECKING:
@@ -195,14 +197,19 @@ class ShelxEditorWidget(QWidget):
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
-        self.editor = QPlainTextEdit()
+        self.editor = ColumnTextEdit(line_continues=multiline_test)
         self.editor.setFont(QFont('Courier New', 10))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = ShelxSyntaxHighlighter(self.editor.document())
+        shortcut = '⌥⌘A' if sys.platform == 'darwin' else 'Alt+Shift+Insert'
+        self.column_mode_label = QLabel(f'Column editing is on ({shortcut} to turn off)')
+        self.column_mode_label.hide()
+        layout.addWidget(self.column_mode_label)
         layout.addWidget(self.editor)
 
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
+        self.editor.column_mode_changed.connect(self.column_mode_label.setVisible)
         self.editor.viewport().installEventFilter(self)
         if sys.platform == 'darwin':
             self.refine_button.installEventFilter(self)
@@ -273,6 +280,7 @@ class ShelxEditorWidget(QWidget):
     def set_document(self, document: ShelxDocument) -> None:
         """Bind *document* to this widget and refresh the text view from it."""
         self._abandon_refinement()
+        self.editor.set_column_mode(False)
         if self._document is not None:
             self._document.unsubscribe(self._on_document_changed)
         self._document = document
@@ -296,6 +304,7 @@ class ShelxEditorWidget(QWidget):
         if self._document is not None:
             self._document.unsubscribe(self._on_document_changed)
         self._document = None
+        self.editor.set_column_mode(False)
         self._updating_text = True
         try:
             self.editor.clear()

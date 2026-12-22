@@ -965,6 +965,18 @@ standard deviation in `SADI 30.04` are not free-variable references.
 The view refreshes on *any* edit to the bound document, not only on its own
 toolbar actions, because it subscribes as an observer.
 
+**Column editing** works like PyCharm's column selection mode. Toggle it with
+**Shift-Command-8** or **Option-Command-A** on macOS, or **Alt+Shift+Insert**
+elsewhere. Drag the mouse, or use Shift and the arrow keys, to select a block;
+typing, deleting, copying and pasting then act on each of its lines. Arrow
+keys move all carets and Escape leaves only one. Lines wrapped with `=` are
+kept apart: a block started on an atom's first line skips the continuation
+lines, and one started on a continuation line edits only those.
+
+With or without column editing, **Ctrl** or **Option/Alt** with the left and
+right arrows jumps to the start of the previous or next space-separated value;
+add Shift to select.
+
 It also exposes two hooks meant for embedding in a 3D viewer such as
 [Fastmolwidget](https://github.com/dkratzert/Fastmolwidget), keyed on
 `atom.fullname_short` (e.g. `"C1_1"`) to match Fastmolwidget's own

@@ -37,6 +37,7 @@ ShelXFile is a Python library for parsing, editing, and writing SHELXL crystallo
 | `src/shelxfile/edit/structure_edits.py` | Moving atoms, `PART` bracketing, duplicating atoms with their `AFIX` groups, free variables, split naming |
 | `src/shelxfile/edit/history.py` | `EditHistory` — snapshot-based undo/redo (`batch()` = one step, caller payload via `set_state_provider`) |
 | `src/shelxfile/gui/editor_widget.py` | Optional Qt widget. A **pure view** over `ShelxDocument`; holds no SHELXL knowledge |
+| `src/shelxfile/gui/column_text_edit.py` | `ColumnTextEdit` — PyCharm-like column selection mode of the editor's text area |
 | `src/shelxfile/misc/misc.py` | Parse error classes, `wrap_line`, `multiline_test`, `build_conntable`, `frac_to_cart`, `cart_to_frac` |
 | `src/shelxfile/misc/dsrmath.py` | `Array`, `OrthogonalMatrix`, crystallographic math; also re-exports `frac_to_cart` and `cart_to_frac` |
 | `src/shelxfile/misc/elements.py` | Element data tables, `get_radius_from_element()` |
