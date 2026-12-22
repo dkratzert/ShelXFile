@@ -32,6 +32,7 @@ the same structure in 3D. Two hooks make that integration a single
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,6 +43,9 @@ from qtpy.QtGui import (
     QFont,
     QFontMetricsF,
     QHelpEvent,
+    QPainter,
+    QPalette,
+    QTextBlock,
     QTextCharFormat,
     QTextCursor,
 )
@@ -77,6 +81,258 @@ if TYPE_CHECKING:
     from shelxfile.shelx.shelx import Shelxfile
 
 __all__ = ['ShelxEditorWidget', 'ShelxEditorToolbar', 'AddAtomDialog', 'AddRestraintDialog', 'main']
+
+
+class ColumnTextEdit(QPlainTextEdit):
+    """A plain-text editor with an optional caret at one column on every line."""
+
+    column_mode_changed = Signal(bool)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._column_mode = False
+        self._column = 0
+        self._columns: list[int] = []
+        self._setting_cursor = False
+        self.cursorPositionChanged.connect(self._sync_column_to_cursor)
+
+    @property
+    def column_mode(self) -> bool:
+        return self._column_mode
+
+    @property
+    def column(self) -> int:
+        return self._column
+
+    def set_column_mode(self, enabled: bool) -> None:
+        if self._column_mode == enabled:
+            return
+        if enabled:
+            cursor = self.textCursor()
+            cursor.clearSelection()
+            self.setTextCursor(cursor)
+            self._column = cursor.positionInBlock()
+            self._columns = [self._column] * self.document().blockCount()
+        self._column_mode = enabled
+        if not enabled:
+            self._columns.clear()
+        self.column_mode_changed.emit(enabled)
+        self._update_column_carets()
+
+    def keyPressEvent(self, event) -> None:
+        column_mode_shortcut = (
+            Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier
+        )
+        if (event.key() == Qt.Key.Key_Insert
+                and event.modifiers() == column_mode_shortcut):
+            self.set_column_mode(not self._column_mode)
+            event.accept()
+            return
+
+        if not self._column_mode:
+            super().keyPressEvent(event)
+            return
+
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            delta = -1 if event.key() == Qt.Key.Key_Left else 1
+            self._columns = [max(0, column + delta) for column in self._columns]
+            self._column = self._primary_column()
+            self._place_primary_cursor()
+            event.accept()
+            return
+        if (event.key() == Qt.Key.Key_End
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier):
+            self._columns = [
+                len(block.text().rstrip(' ').encode('utf-16-le')) // 2
+                for block in self._iter_blocks()
+            ]
+            self._column = self._primary_column()
+            self._place_primary_cursor()
+            event.accept()
+            return
+        if (event.key() == Qt.Key.Key_Home
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier):
+            self._columns = [0] * self.document().blockCount()
+            self._column = 0
+            self._place_primary_cursor()
+            event.accept()
+            return
+        if event.key() in (Qt.Key.Key_Backspace, Qt.Key.Key_Delete):
+            self._delete_column(backspace=event.key() == Qt.Key.Key_Backspace)
+            event.accept()
+            return
+
+        text = event.text()
+        modifiers = event.modifiers()
+        blocked_modifiers = (
+            Qt.KeyboardModifier.ControlModifier
+            | Qt.KeyboardModifier.MetaModifier
+            | Qt.KeyboardModifier.AltModifier
+        )
+        if (text and not modifiers & blocked_modifiers
+                and not any(char in text for char in '\r\n\t')):
+            self._insert_column_text(text)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self._column_mode:
+            return
+
+        viewport = self.viewport()
+        assert viewport is not None
+        painter = QPainter(viewport)
+        pen = painter.pen()
+        pen.setColor(self.palette().color(QPalette.ColorRole.Text))
+        painter.setPen(pen)
+        char_width = QFontMetricsF(self.font()).horizontalAdvance(' ')
+        block = self.firstVisibleBlock()
+        while block.isValid():
+            geometry = self.blockBoundingGeometry(block).translated(self.contentOffset())
+            if geometry.top() > viewport.height():
+                break
+            column = self._column_for_line(block.blockNumber())
+            line_length = block.length() - 1
+            cursor = QTextCursor(block)
+            cursor.movePosition(
+                QTextCursor.MoveOperation.Right,
+                QTextCursor.MoveMode.MoveAnchor,
+                min(column, line_length),
+            )
+            rect = self.cursorRect(cursor)
+            x = rect.left() + max(0, column - line_length) * char_width
+            if rect.bottom() >= 0 and rect.top() <= viewport.height():
+                painter.drawLine(round(x), rect.top(), round(x), rect.bottom())
+            block = block.next()
+
+    def _sync_column_to_cursor(self) -> None:
+        if self._column_mode and not self._setting_cursor:
+            self._column = self.textCursor().positionInBlock()
+            self._columns = [self._column] * self.document().blockCount()
+            self._update_column_carets()
+
+    def _place_primary_cursor(self) -> None:
+        cursor = self.textCursor()
+        block = cursor.block()
+        self._column = self._column_for_line(block.blockNumber())
+        cursor = QTextCursor(block)
+        cursor.movePosition(
+            QTextCursor.MoveOperation.Right,
+            QTextCursor.MoveMode.MoveAnchor,
+            min(self._column, block.length() - 1),
+        )
+        self._setting_cursor = True
+        try:
+            self.setTextCursor(cursor)
+        finally:
+            self._setting_cursor = False
+        self._update_column_carets()
+
+    def _insert_column_text(self, text: str) -> None:
+        document = self.document()
+        assert document is not None
+        blocks = list(self._iter_blocks())
+        primary_line = self.textCursor().blockNumber()
+        group = QTextCursor(document)
+        group.beginEditBlock()
+        try:
+            for block in reversed(blocks):
+                column = self._column_for_line(block.blockNumber())
+                cursor = QTextCursor(block)
+                end = QTextCursor(block)
+                end.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                line_length = end.position() - block.position()
+                target = min(column, line_length)
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.Right,
+                    QTextCursor.MoveMode.MoveAnchor,
+                    target,
+                )
+                if line_length < column:
+                    cursor.insertText(' ' * (column - line_length))
+                cursor.insertText(text)
+        finally:
+            group.endEditBlock()
+
+        width = len(text.encode('utf-16-le')) // 2
+        self._columns = [column + width for column in self._columns]
+        self._column = self._primary_column()
+        self._restore_primary_line(primary_line)
+
+    def _delete_column(self, *, backspace: bool) -> None:
+        document = self.document()
+        assert document is not None
+        blocks = list(self._iter_blocks())
+        primary_line = self.textCursor().blockNumber()
+        group = QTextCursor(document)
+        group.beginEditBlock()
+        try:
+            for block in reversed(blocks):
+                column = self._column_for_line(block.blockNumber())
+                target = column - 1 if backspace else column
+                if target < 0:
+                    continue
+                end = QTextCursor(block)
+                end.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                if target >= end.position() - block.position():
+                    continue
+                cursor = QTextCursor(block)
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.Right,
+                    QTextCursor.MoveMode.MoveAnchor,
+                    target,
+                )
+                cursor.deleteChar()
+        finally:
+            group.endEditBlock()
+
+        if backspace:
+            self._columns = [max(0, column - 1) for column in self._columns]
+        self._column = self._primary_column()
+        self._restore_primary_line(primary_line)
+
+    def _restore_primary_line(self, line_number: int) -> None:
+        document = self.document()
+        assert document is not None
+        block = document.findBlockByNumber(
+            min(line_number, document.blockCount() - 1),
+        )
+        self._column = self._column_for_line(block.blockNumber())
+        cursor = QTextCursor(block)
+        cursor.movePosition(
+            QTextCursor.MoveOperation.Right,
+            QTextCursor.MoveMode.MoveAnchor,
+            min(self._column, block.length() - 1),
+        )
+        self._setting_cursor = True
+        try:
+            self.setTextCursor(cursor)
+        finally:
+            self._setting_cursor = False
+        self._update_column_carets()
+
+    def _iter_blocks(self) -> Iterator[QTextBlock]:
+        document = self.document()
+        assert document is not None
+        block = document.begin()
+        while block.isValid():
+            yield block
+            block = block.next()
+
+    def _column_for_line(self, line_number: int) -> int:
+        if line_number >= len(self._columns):
+            return self._column
+        return self._columns[line_number]
+
+    def _primary_column(self) -> int:
+        return self._column_for_line(self.textCursor().blockNumber())
+
+    def _update_column_carets(self) -> None:
+        viewport = self.viewport()
+        assert viewport is not None
+        viewport.update()
 
 
 class ShelxEditorToolbar(QWidget):
@@ -195,14 +451,19 @@ class ShelxEditorWidget(QWidget):
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
-        self.editor = QPlainTextEdit()
+        self.editor = ColumnTextEdit()
         self.editor.setFont(QFont('Courier New', 10))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = ShelxSyntaxHighlighter(self.editor.document())
+        self.column_mode_label = QLabel(
+            'Column editing is on (Alt+Shift+Insert to turn off)')
+        self.column_mode_label.hide()
+        layout.addWidget(self.column_mode_label)
         layout.addWidget(self.editor)
 
         self.editor.textChanged.connect(self._on_text_changed)
         self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
+        self.editor.column_mode_changed.connect(self.column_mode_label.setVisible)
         self.editor.viewport().installEventFilter(self)
         if sys.platform == 'darwin':
             self.refine_button.installEventFilter(self)
@@ -273,6 +534,7 @@ class ShelxEditorWidget(QWidget):
     def set_document(self, document: ShelxDocument) -> None:
         """Bind *document* to this widget and refresh the text view from it."""
         self._abandon_refinement()
+        self.editor.set_column_mode(False)
         if self._document is not None:
             self._document.unsubscribe(self._on_document_changed)
         self._document = document
@@ -296,6 +558,7 @@ class ShelxEditorWidget(QWidget):
         if self._document is not None:
             self._document.unsubscribe(self._on_document_changed)
         self._document = None
+        self.editor.set_column_mode(False)
         self._updating_text = True
         try:
             self.editor.clear()

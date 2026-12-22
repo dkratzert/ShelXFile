@@ -194,6 +194,99 @@ def test_delete_selected_atoms_blocked_while_dirty(widget, shx):
     assert not widget.error_label.isHidden()
 
 
+def test_column_mode_inserts_at_each_line_and_pads_short_lines(qtbot, widget):
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.setPlainText('abc\nx')
+    cursor = QTextCursor(widget.editor.document().findBlockByNumber(0))
+    cursor.setPosition(cursor.position() + 2)
+    widget.editor.setTextCursor(cursor)
+
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    assert widget.editor.column_mode
+    assert not widget.column_mode_label.isHidden()
+    qtbot.keyClicks(widget.editor, 'Q')
+
+    assert widget.editor.toPlainText() == 'abQc\nx Q'
+    assert widget.is_dirty
+
+
+def test_column_mode_delete_and_backspace_apply_to_all_lines(qtbot, widget):
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.setPlainText('abcd\nxyzw\npq')
+    cursor = QTextCursor(widget.editor.document().findBlockByNumber(0))
+    cursor.setPosition(cursor.position() + 2)
+    widget.editor.setTextCursor(cursor)
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Delete)
+    assert widget.editor.toPlainText() == 'abd\nxyw\npq'
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Backspace)
+    assert widget.editor.toPlainText() == 'ad\nxw\np'
+
+
+def test_column_mode_horizontal_movement_and_edit_are_one_undo_step(qtbot, widget):
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.setPlainText('ab\nx')
+    cursor = QTextCursor(widget.editor.document().findBlockByNumber(0))
+    widget.editor.setTextCursor(cursor)
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Right)
+    assert widget.editor.column == 1
+    qtbot.keyClicks(widget.editor, '!')
+    assert widget.editor.toPlainText() == 'a!b\nx!'
+
+    widget.editor.undo()
+    assert widget.editor.toPlainText() == 'ab\nx'
+
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+    assert not widget.editor.column_mode
+    assert widget.column_mode_label.isHidden()
+
+
+def test_column_mode_end_moves_carets_to_each_line_end_before_trailing_spaces(qtbot, widget):
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.setPlainText('alpha  \nbeta \nx')
+    cursor = QTextCursor(widget.editor.document().findBlockByNumber(0))
+    cursor.setPosition(cursor.position() + 1)
+    widget.editor.setTextCursor(cursor)
+    qtbot.keyClick(
+        widget.editor,
+        Qt.Key.Key_Insert,
+        Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    qtbot.keyClick(widget.editor, Qt.Key.Key_End)
+    assert widget.editor.column == 5
+    qtbot.keyClicks(widget.editor, '!')
+    assert widget.editor.toPlainText() == 'alpha!  \nbeta! \nx!'
+
+    qtbot.keyClick(widget.editor, Qt.Key.Key_Home)
+    assert widget.editor.column == 0
+    qtbot.keyClicks(widget.editor, '$')
+    assert widget.editor.toPlainText() == '$alpha!  \n$beta! \n$x!'
+
+
 def test_add_and_delete_restraint_updates_model(widget, document, shx):
     n_before = len(shx.restraints._restraints)
     report = document.add_restraint('SADI 0.02 C1 C2')
