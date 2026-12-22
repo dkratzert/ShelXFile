@@ -57,6 +57,23 @@ class TestRefine(TestCase):
         self.assertEqual('L.S. 10', str(self.shx.cycles))
 
 
+class TestWeightConvergenceWithoutRefinement(TestCase):
+    """These cases never reach SHELXL, so they run without it."""
+
+    def test_nothing_loaded(self):
+        self.assertFalse(Shelxfile().refine_weight_convergence())
+
+    def test_no_suggested_weight(self):
+        shx = Shelxfile()
+        shx.read_string('WGHT 0.1 0\nHKLF 4\nEND\n')
+        self.assertFalse(shx.refine_weight_convergence())
+
+    def test_refinement_not_possible(self):
+        shx = Shelxfile()
+        shx.read_string('WGHT 0.1 0\nHKLF 4\nEND\nWGHT 0.2 1\n')
+        self.assertFalse(shx.refine_weight_convergence())
+
+
 class TestRefineFinishedmodel(TestCase):
 
     def setUp(self) -> None:

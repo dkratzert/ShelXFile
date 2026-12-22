@@ -1575,15 +1575,22 @@ class Shelxfile:
         """
         Tries to refine weigting sheme from SHELXL until it converged (self.weight_difference() is zero) or
         stopt_after cycles are reached.
+
+        Returns False if there is no current and suggested WGHT to compare, or if the refinement can not run.
         """
         for _ in range(stop_after):
-            difference = cast(WGHT, self.wght).difference()
+            if self.wght is None or self.wght_suggested is None:
+                print("No suggested weighting scheme found. Unable to proceed.")
+                return False
+            difference = self.wght.difference()
             print("Weighting difference = {} {}".format(*difference))
             if self._weight_converged(difference):
                 return True
             else:
                 self.update_weight()
-                self.refine(9)
+                if not self.refine(9):
+                    print("Unable to refine. No file was loaded.")
+                    return False
         print("Maximum number of refinement cycles reached, but no WGHT convergence.")
         return False
 
