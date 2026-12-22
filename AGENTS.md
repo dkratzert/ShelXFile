@@ -43,6 +43,7 @@ ShelXFile is a Python library for parsing, editing, and writing SHELXL crystallo
 | `src/shelxfile/misc/elements.py` | Element data tables, `get_radius_from_element()` |
 | `src/shelxfile/refine/refine.py` | Thin wrapper that calls the external `shelxl` binary |
 | `src/shelxfile/cif/cif_write.py` | CIF export using a Jinja-style template |
+| `src/shelxfile/listing/` | `ListFile` — read-only results from `.lst` files (`shx.listing`, loaded lazily). SHELXL output is fixed-format: columns can touch, so parse by column or decimals, never by whitespace |
 | `src/shelxfile/version.py` | **Single source of version**: `VERSION = '30'` |
 
 ## Key Conventions
@@ -150,4 +151,7 @@ The project uses `uv` (`uv.lock` present). Dev deps (`pytest`, `ruff`, `ty`) liv
 - **Include files**: `+filename` lines in `.res` files are inlined during `read_file()`; recursive inclusion is detected and raises `ValueError`.
 
 ### Example structures
-- You find examples shelx .res files in D:\frames\Workordner and d:\frames\guest 
+- You find examples shelx .res files in D:\frames\Workordner and d:\frames\guest
+
+### Bugs
+- If you find a side bug in the codebase, don't ignore it; report it at the end.

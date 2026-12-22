@@ -1,0 +1,650 @@
+
+ +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ +  SHELXL -  CRYSTAL STRUCTURE REFINEMENT  -   MULTI-CPU VERSION  +
+ +  Copyright(C) George M. Sheldrick 1993-2018     Version 2018/3  +
+ +  h                          started at 21:27:18 on 22-Dec-2026  +
+ +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+ Command line parameters: h -a50000 -b3000 -c624 -g0 -m0 -t8
+
+ -a sets the approximate maximum number of atoms including hydrogens.
+ -b sets the maximum number of full-matrix parameters (not used by CGLS).
+ For example -b9000 allows refinement of 1000 anisotropic atoms or 3000
+ with BLOC 1. For a 32-bit version, -b times the square root of the
+ number of threads should not exceed about 65500. -c sets the reflection
+ buffer size. This depends on the CPU cache size but will rarely
+ need changing.
+
+ -g sets the number of reflection groups used for calculating R_complete,
+ This must be greater than 1 but not greater than the total number of
+ reflections for refinement. -m sets the current reflection group number.
+ This may not be less than 1 nor greater than the number set by -g. These
+ command line flags override other ways of defining free-R reflections.
+ The -m value is also used as a seed for the WIGL pseudo-random shifts.
+
+ -t sets the number of threads, otherwise it is set to the apparent
+ number of CPUs. For optimal performance on hyperthreading systems,
+ -t should be set to a little more than half the number of CPUs;
+ e.g. -t4 or -t5 for an Intel i7 processor.
+
+ Running  8 threads on  8 processors
+
+ TITL
+     2240189.res
+     created by SHELXL-2018/3 at 11:49:50 on 01-Oct-2022
+ CELL  0.71073 16.19300 16.19300 11.24210 90.00000 90.00000 120.00000
+ ZERR 6  0.00150  0.00150  0.00110  0.00000  0.00000  0.00000
+ LATT 3
+ SYMM -Y, X-Y, Z
+ SYMM Y, X, -Z+ 0.50000
+ SYMM -X+Y, -X, Z
+ SYMM -X, -X+Y, -Z+ 0.50000
+ SYMM X-Y, -Y, -Z+ 0.50000
+ SFAC Fe Cl O  H
+ UNIT 6  18  126  108
+
+ V =     2552.89     F(000) =    1578.0     Mu =   1.46 mm-1      Cell Wt =     3098.06    Rho =  2.015
+
+ OMIT -3 55
+ L.S. 4
+ ACTA
+ BOND $H
+ CONF
+ CONN 16 3.3 Fe1
+ MPLA 6 O1 O2 O3 O4 Cl1 Fe1
+ MPLA 3 O1 O2 O3
+ LIST 4
+ FMAP 2
+ PLAN 5
+ EADP O3 O3'
+ EADP O2 O2'
+ EADP Cl1 Cl1'
+ HTAB
+ HTAB O1 Cl1
+ EQIV $1 -x+2/3, -x+y+1/3, -z+5/6
+ HTAB O1 O2_$1
+ HTAB O1 O2'_$1
+ HTAB O1 O3'
+ EQIV $2 -x+1/3, -y+2/3, -z+2/3
+ HTAB O1 O4_$2
+ HTAB O4 O2
+ EQIV $3 y+1/3, -x+y+2/3, -z+2/3
+ HTAB O4 O3_$3
+ HTAB O4 O2'
+ HTAB O4 O3'_$3
+ WGHT    0.026900   23.913403
+ FVAR       0.31437   0.77327
+ MOLE 1
+ FE1   1    0.000000    0.000000    0.500000    10.16667    0.01569    0.01569 =
+          0.02514    0.00000    0.00000    0.00785
+ O1    3    0.074199    0.116656    0.399075    11.00000    0.01652    0.01952 =
+          0.03410    0.00449   -0.00042    0.00501
+ O4    3    0.333333    0.478579    0.416667    10.50000    0.02692    0.01636 =
+          0.03441    0.00511    0.01022    0.01346
+ PART 1
+ CL1   2    0.333333    0.254007    0.416667    20.50000    0.02206    0.01370 =
+          0.06587   -0.00899   -0.01798    0.01103
+ O2    3    0.413419    0.343751    0.380790    21.00000    0.01796    0.03808 =
+          0.05101    0.00982   -0.00271    0.01744
+ O3    3    0.306966    0.191395    0.310987    21.00000    0.04471    0.03449 =
+          0.06675   -0.02761   -0.00549    0.02098
+ PART 2
+ CL1'  2    0.333333    0.254237    0.416667   -20.50000    0.02206    0.01370 =
+          0.06587   -0.00899   -0.01798    0.01103
+ O2'   3    0.394563    0.349869    0.352747   -21.00000    0.01796    0.03808 =
+          0.05101    0.00982   -0.00271    0.01744
+ O3'   3    0.269901    0.171645    0.360231   -21.00000    0.04471    0.03449 =
+          0.06675   -0.02761   -0.00549    0.02098
+ PART 0
+ H1A   4    0.129294    0.158128    0.416868    11.00000    0.04654
+ H1B   4    0.047888    0.137812    0.357196    11.00000    0.05102
+ H4    4    0.375050    0.468374    0.388184    11.00000    0.05447
+ HKLF 4
+
+
+
+ Covalent radii and connectivity table for                                                                             
+ FE     1.240
+ CL     0.990
+ O      0.660
+ H      0.320
+
+ Fe1 - O1_$11 O1_$10 O1_$13 O1_$12 O1_$9 O1 O3'^b_$13 O3'^b_$12 O3'^b_$9 O3'^b O3'^b_$11 O3'^b_$10 O4_$16 etc.
+ O1 - Fe1
+ O4 - Fe1_$8 Fe1_$4
+ Cl1^a - O2^a_$1 O2^a O3^a_$1 O3^a
+ O2^a - Cl1^a Fe1_$7
+ O3^a - Cl1^a
+ Cl1'^b - O3'^b O3'^b_$1 O2'^b_$1 O2'^b
+ O2'^b - Cl1'^b
+ O3'^b - Cl1'^b Fe1
+
+
+ Operators for generating equivalent atoms:
+ $1   -x+2/3, -x+y+1/3, -z+5/6
+ $2   -x+1/3, -y+2/3, -z+2/3
+ $3   y+1/3, -x+y+2/3, -z+2/3
+ $4   x+1/3, y+2/3, z-1/3
+ $5   y, x, -z+1/2
+ $6   y, x, -z+3/2
+ $7   y+2/3, x+1/3, -z+5/6
+ $8   y+1/3, x+2/3, -z+7/6
+ $9   -x, -y, -z+1
+ $10  -y, x-y, z
+ $11  y, -x+y, -z+1
+ $12  -x+y, -x, z
+ $13  x-y, x, -z+1
+ $14  x-1/3, y-2/3, z+1/3
+ $15  -y+2/3, x-y+1/3, z+1/3
+ $16  y-2/3, -x+y-1/3, -z+2/3
+ $17  y-2/3, x-1/3, -z+7/6
+ $18  -y+2/3, -x+1/3, z-1/6
+ $19  y-1/3, x-2/3, -z+5/6
+ $20  -y+1/3, -x+2/3, z+1/6
+ $21  x-2/3, x-y-1/3, z+1/6
+ $22  x-y-1/3, -y+1/3, -z+5/6
+ $23  -x+y+1/3, y-1/3, z+1/6
+
+      124  Reflections outside OMIT resolution limit rejected
+
+
+      782  Reflections read, of which     124  rejected
+
+ -17 =< h =<  0,      0 =< k =< 20,      0 =< l =< 14,   Max. 2-theta =   54.99
+
+        0  Systematic absence violations (I>3sig(I)) before merging
+ 
+ ** WARNING: Input data appear to be merged: CIF file will be incomplete **
+
+        0  Inconsistent equivalents
+
+      658  Unique reflections, of which       0  suppressed
+
+ R(int) = 0.0000     R(sigma) = 0.0049      Friedel opposites merged
+
+ Maximum memory for data reduction =     2665 /    10662
+
+
+ Reflection statistics for all twin components combined (TWST 0 set)
+ Number of data for d > 0.770A (CIF: max) and d > 0.833A (CIF: full)
+ (ignoring systematic absences):
+ Unique reflections found (point group)        658     517
+ Unique reflections possible (point group)     659     518
+ Unique reflections found (Laue group)         658     517
+ Unique reflections possible (Laue group)      659     518
+
+ Special position constraints for Fe1
+ x =  0.0000   y =  0.0000   z =  0.5000   U22 = 1.0 * U11   U23 = 0   
+ U13 = 0   U12 = 0.5 * U11   sof = 0.16667   
+ Input constraints retained (at least in part) for  sof
+
+ Special position constraints for O4
+ x =  0.3333   z =  0.4167   U13 = 2.0 * U23   U12 = 0.5 * U11   sof = 0.50000   
+ Input constraints retained (at least in part) for  sof
+
+ Special position constraints for Cl1^a
+ x =  0.3333   z =  0.4167   U13 = 2.0 * U23   U12 = 0.5 * U11   sof = 0.50000   
+ Input constraints retained (at least in part) for  sof
+
+ Special position constraints for Cl1'^b
+ x =  0.3333   z =  0.4167   U13 = 2.0 * U23   U12 = 0.5 * U11   sof = 0.50000   
+ Input constraints retained (at least in part) for  sof
+
+
+ Least-squares cycle   1   Maximum vector length =  623   Memory required =     53 /   2851 /   104745
+
+ wR2 =  0.0916 before cycle   1 for     658 data and     60 /     60 parameters
+
+ GooF = S =     1.113;     Restrained GooF =      1.113 for       0 restraints
+
+ Weight = 1 / [ sigma^2(Fo^2) + ( 0.0269 * P )^2 +  23.91 * P ]   where  P = ( Max ( Fo^2, 0 ) + 2 * Fc^2 ) / 3
+
+
+     N      value        esd    shift/esd  parameter
+
+     1     0.31437     0.00119    -0.003    OSF
+     2     0.77327     0.00856     0.000   FVAR  2 
+
+ Mean shift/esd =   0.001  Maximum =    -0.005 for  U11 Fe1      
+
+ Max. shift = 0.000 A for Cl1'^b       Max. dU = 0.000 for H1A     
+
+
+ Least-squares cycle   2   Maximum vector length =  623   Memory required =     53 /   2851 /   104745
+
+ wR2 =  0.0916 before cycle   2 for     658 data and     60 /     60 parameters
+
+ GooF = S =     1.113;     Restrained GooF =      1.113 for       0 restraints
+
+ Weight = 1 / [ sigma^2(Fo^2) + ( 0.0269 * P )^2 +  23.91 * P ]   where  P = ( Max ( Fo^2, 0 ) + 2 * Fc^2 ) / 3
+
+
+     N      value        esd    shift/esd  parameter
+
+     1     0.31437     0.00119    -0.001    OSF
+     2     0.77327     0.00855     0.000   FVAR  2 
+
+ Mean shift/esd =   0.000  Maximum =     0.002 for  U22 Cl1^a    
+
+ Max. shift = 0.000 A for Cl1'^b       Max. dU = 0.000 for H1A     
+
+
+ Least-squares cycle   3   Maximum vector length =  623   Memory required =     53 /   2851 /   104745
+
+ wR2 =  0.0916 before cycle   3 for     658 data and     60 /     60 parameters
+
+ GooF = S =     1.112;     Restrained GooF =      1.112 for       0 restraints
+
+ Weight = 1 / [ sigma^2(Fo^2) + ( 0.0269 * P )^2 +  23.91 * P ]   where  P = ( Max ( Fo^2, 0 ) + 2 * Fc^2 ) / 3
+
+
+     N      value        esd    shift/esd  parameter
+
+     1     0.31437     0.00119     0.000    OSF
+     2     0.77327     0.00855     0.000   FVAR  2 
+
+ Mean shift/esd =   0.000  Maximum =     0.001 for  U22 Cl1^a    
+
+ Max. shift = 0.000 A for Cl1'^b       Max. dU = 0.000 for H1A     
+
+
+ Least-squares cycle   4   Maximum vector length =  623   Memory required =     53 /   2851 /   104745
+
+ wR2 =  0.0916 before cycle   4 for     658 data and     60 /     60 parameters
+
+ GooF = S =     1.112;     Restrained GooF =      1.112 for       0 restraints
+
+ Weight = 1 / [ sigma^2(Fo^2) + ( 0.0269 * P )^2 +  23.91 * P ]   where  P = ( Max ( Fo^2, 0 ) + 2 * Fc^2 ) / 3
+
+
+     N      value        esd    shift/esd  parameter
+
+     1     0.31437     0.00119     0.000    OSF
+     2     0.77327     0.00855     0.000   FVAR  2 
+
+ Mean shift/esd =   0.000  Maximum =     0.000 for   y  Cl1^a    
+
+ Max. shift = 0.000 A for Cl1'^b       Max. dU = 0.000 for H4      
+
+
+ Largest correlation matrix elements
+
+    -0.999 y Cl1'^b / y Cl1^a                0.595 y O2'^b / x O2'^b                 0.552 y O2'^b / U23 O2^a
+     0.719 U12 O3^a / U22 O3^a               0.577 U13 O3^a / U23 O3^a               0.548 U12 O2^a / U11 O2^a
+     0.662 U12 O3^a / U11 O3^a               0.574 z O3^a / FVAR 2                   0.545 y H1A / x H1A
+    -0.644 y O2'^b / y O2^a                  0.568 U12 O1 / U22 O1                  -0.540 z O3'^b / x O3^a
+     0.627 x O2'^b / U11 O2^a               -0.564 x O3'^b / z O3^a                 -0.538 U23 O3^a / U22 O3^a
+     0.610 y O3^a / x O3^a                   0.561 y O3'^b / x O3'^b                -0.528 x O3'^b / FVAR 2
+     0.600 z O2'^b / U33 O2^a               -0.560 x O3^a / FVAR 2                   0.523 U12 O1 / U11 O1
+     0.598 U11 Fe1 / OSF                     0.558 U13 O2^a / U23 O2^a               0.518 z O3'^b / FVAR 2
+
+
+
+                                                                             
+
+ ATOM           x        y        z         sof        U11      U22      U33      U23      U13      U12       Ueq
+
+ Fe1         0.00000  0.00000  0.50000    0.16667    0.01569  0.01569  0.02514  0.00000  0.00000  0.00784   0.01884
+   0.00000   0.00000  0.00000  0.00000    0.00000    0.00031  0.00031  0.00048  0.00000  0.00000  0.00015   0.00026
+
+ O1          0.07420  0.11666  0.39907    1.00000    0.01652  0.01952  0.03410  0.00449 -0.00042  0.00501   0.02516
+   0.00487   0.00015  0.00015  0.00020    0.00000    0.00097  0.00099  0.00108  0.00084  0.00081  0.00082   0.00046
+
+ O4          0.33333  0.47858  0.41667    0.50000    0.02692  0.01636  0.03441  0.00511  0.01021  0.01346   0.02472
+   0.00272   0.00000  0.00017  0.00000    0.00000    0.00153  0.00093  0.00155  0.00062  0.00124  0.00077   0.00062
+
+ Cl1^a       0.33333  0.25401  0.41667    0.38664    0.02206  0.01370  0.06587 -0.00899 -0.01798  0.01103   0.03295
+   0.03088   0.00000  0.00191  0.00000    0.00428    0.00049  0.00036  0.00076  0.00023  0.00047  0.00024   0.00032
+
+ O2^a        0.41342  0.34375  0.38079    0.77327    0.01796  0.03808  0.05101  0.00982 -0.00271  0.01744   0.03416
+   0.00978   0.00029  0.00030  0.00041    0.00855    0.00189  0.00151  0.00247  0.00155  0.00149  0.00131   0.00085
+
+ O3^a        0.30697  0.19139  0.31099    0.77327    0.04471  0.03449  0.06675 -0.02761 -0.00549  0.02098   0.04813
+   0.00799   0.00033  0.00028  0.00044    0.00855    0.00251  0.00188  0.00287  0.00188  0.00192  0.00187   0.00115
+
+ Cl1'^b      0.33333  0.25423  0.41667    0.11336    0.02206  0.01370  0.06587 -0.00899 -0.01798  0.01103   0.03295
+   0.10531   0.00000  0.00650  0.00000    0.00428    0.00049  0.00036  0.00076  0.00023  0.00047  0.00024   0.00032
+
+ O2'^b       0.39456  0.34987  0.35275    0.22673    0.01796  0.03808  0.05101  0.00982 -0.00271  0.01744   0.03416
+   0.03866   0.00110  0.00127  0.00162    0.00855    0.00189  0.00151  0.00247  0.00155  0.00149  0.00131   0.00085
+
+ O3'^b       0.26990  0.17164  0.36023    0.22673    0.04471  0.03449  0.06675 -0.02761 -0.00549  0.02098   0.04813
+   0.02984   0.00117  0.00102  0.00152    0.00855    0.00251  0.00188  0.00287  0.00188  0.00192  0.00187   0.00115
+
+ H1A         0.12929  0.15813  0.41687    1.00000    0.04654
+   0.10233   0.00323  0.00322  0.00368    0.00000    0.01174
+
+ H1B         0.04789  0.13781  0.35720    1.00000    0.05102
+   0.09989   0.00329  0.00326  0.00391    0.00000    0.01285
+
+ H4          0.37505  0.46837  0.38818    1.00000    0.05447
+   0.09821   0.00297  0.00307  0.00385    0.00000    0.01302
+
+
+
+ Final Structure Factor Calculation for                                                                             
+
+ Total number of l.s. parameters =    60  Maximum vector length =  623   Memory required =     53 /   2791 /    28035
+
+ wR2 =  0.0916 before cycle   5 for     658 data and      0 /     60 parameters
+
+ GooF = S =     1.113;     Restrained GooF =      1.113 for       0 restraints
+
+ Weight = 1 / [ sigma^2(Fo^2) + ( 0.0269 * P )^2 +  23.91 * P ]   where  P = ( Max ( Fo^2, 0 ) + 2 * Fc^2 ) / 3
+
+ wR2 = 0.0916, GooF = S = 1.113, Restrained GooF = 1.113 for all data
+ R1 = 0.0413 for 640 Fo > 4sig(Fo) and 0.0423 for all 658 data
+
+ Occupancy sum of asymmetric unit =     4.17 for non-hydrogen and     3.00 for H and D atoms
+
+
+
+ Principal mean square atomic displacements U
+
+   0.0251   0.0157   0.0157   Fe1  
+   0.0368   0.0237   0.0149   O1  
+   0.0415   0.0198   0.0128   O4  
+   0.0723   0.0156   0.0109   Cl1^a  
+   0.0580   0.0331   0.0114   O2^a  
+   0.0836   0.0449   0.0159   O3^a  
+   0.0723   0.0156   0.0109   Cl1'^b  
+   0.0580   0.0331   0.0114   O2'^b  
+   0.0836   0.0449   0.0159   O3'^b  
+
+     0  atoms may be split and     0  atoms NPD
+
+
+
+ Analysis of variance for reflections employed in refinement      K = Mean[Fo^2] / Mean[Fc^2]  for group
+
+
+ Fc/Fc(max)       0.000    0.022    0.039    0.062    0.084    0.113    0.142    0.186    0.239    0.334    1.000
+
+ Number in group        71.      62.      65.      66.      66.      65.      66.      65.      66.      66.
+
+            GooF      1.562    1.160    0.969    1.239    0.864    1.011    0.955    1.087    1.012    1.068
+
+             K        2.851    1.238    1.062    1.075    0.992    1.021    0.988    0.992    1.000    1.000
+
+
+ Resolution(A)    0.77     0.80     0.83     0.87     0.91     0.97     1.05     1.15     1.32     1.67     inf
+
+ Number in group        68.      66.      64.      66.      66.      65.      66.      67.      65.      65.
+
+            GooF      1.275    1.141    1.283    0.975    1.052    1.200    0.920    0.975    0.902    1.305
+
+             K        1.012    0.998    1.013    1.010    1.000    1.017    1.009    1.002    0.988    1.003
+
+             R1       0.090    0.065    0.095    0.051    0.048    0.049    0.032    0.030    0.023    0.029
+
+
+ Recommended weighting scheme:  WGHT    0.0275   23.0853
+
+
+ Most Disagreeable Reflections (* if suppressed or used for Rfree).
+ Error/esd is calculated as sqrt(wD^2/<wD^2>) where w is given by the weight
+ formula, D = Fo^2-Fc^2 and <> refers to the average over all reflections.
+
+     h   k   l          Fo^2          Fc^2    Error/esd  Fc/Fc(max)  Resolution(A)
+
+     0  17   4       5189.13       6641.48       3.27       0.244       0.79
+    -2   9  13        244.67         58.01       3.18       0.023       0.77
+    -7  15   5        122.94          7.29       3.10       0.008       0.97
+     0   0  12       4421.11       5617.13       2.96       0.225       0.94
+    -9  15   3        158.66         25.19       2.95       0.015       1.03
+    -2   5  14       1064.70        633.26       2.93       0.075       0.78
+   -14  15   7         92.18          1.09       2.87       0.003       0.83
+   -12  15   3         89.15          0.01       2.86       0.000       0.98
+     0   5   4     101187.96     111148.27       2.83       1.000       1.99
+    -1   7  13        106.45        346.37       2.79       0.056       0.80
+   -10  19   1        290.51        100.59       2.78       0.030       0.85
+    -7  13   1        130.73         20.34       2.63       0.014       1.24
+   -12  13   5        185.48         50.21       2.57       0.021       1.00
+   -10  17   6         95.02          8.42       2.53       0.009       0.85
+    -2   2   2       4403.10       3549.48       2.49       0.179       4.39
+   -10  10  10         84.59          4.88       2.47       0.007       0.88
+    -6  16   8       2331.47       1752.08       2.45       0.126       0.82
+    -3  13  11         82.47          4.72       2.45       0.007       0.78
+     0  11  10        834.90        515.97       2.42       0.068       0.84
+    -5   6  13         72.55          2.77       2.38       0.005       0.82
+    -2  16   0       1345.70        940.39       2.33       0.092       0.93
+    -1   7   7       2693.93       2093.30       2.33       0.137       1.28
+    -9  11   4        122.64         25.57       2.33       0.015       1.24
+    -3  15   9        895.72        575.40       2.32       0.072       0.79
+    -5   7   3      17441.89      15583.99       2.30       0.374       1.93
+    -2   8   2       3830.78       4649.48       2.23       0.205       1.84
+    -6  14  10       2348.37       2978.26       2.21       0.164       0.80
+    -2   7   0      24493.48      26904.35       2.15       0.492       2.25
+   -11  13   6       8782.11       7668.61       2.14       0.263       0.98
+     0   3   6       3899.89       4677.98       2.11       0.205       1.74
+    -7  17   6        188.61         70.52       2.11       0.025       0.85
+    -5   7  12       3458.51       4180.42       2.09       0.194       0.86
+    -9  20   4        704.07        449.34       2.09       0.064       0.78
+   -12  12   6        934.27        635.89       2.08       0.076       0.99
+    -1  16   7        429.24        690.23       2.01       0.079       0.79
+    -7  13   4       1902.23       2408.65       1.99       0.147       1.14
+    -3   7   5        683.53        444.99       1.98       0.063       1.61
+    -6  16   2       1206.97        878.16       1.97       0.089       0.99
+    -6   9   3       3559.59       4247.40       1.97       0.195       1.60
+    -2   2  14        465.06        274.50       1.97       0.050       0.80
+    -3   4  11       1801.65       2288.12       1.97       0.143       0.99
+   -12  20   1        100.38         23.21       1.96       0.014       0.80
+   -10  14   3         70.53          9.92       1.96       0.009       1.08
+    -6  18   0        135.19         44.57       1.93       0.020       0.88
+    -2  15   4       1021.29        728.53       1.93       0.081       0.94
+    -1   2   0        877.30       1218.75       1.92       0.105       8.10
+    -9  19   5        178.80         72.25       1.92       0.025       0.80
+    -4  16   4       3155.15       3776.79       1.90       0.184       0.92
+    -3  12   9       2163.00       1723.73       1.90       0.125       0.90
+    -1  12   5        740.09        504.58       1.85       0.067       1.07
+
+
+
+ Bond lengths and angles
+
+ Fe1 -           Distance        Angles
+ O1_$11    2.0074 (0.0020) 
+ O1_$10    2.0074 (0.0020)  180.00 (0.09)
+ O1_$13    2.0074 (0.0020)   91.19 (0.09)  88.81 (0.09)
+ O1_$12    2.0074 (0.0020)   88.81 (0.09)  91.19 (0.09) 180.00 (0.10)
+ O1_$9     2.0074 (0.0020)   91.19 (0.09)  88.81 (0.09)  91.19 (0.09)  88.81 (0.09)
+ O1        2.0074 (0.0020)   88.81 (0.09)  91.19 (0.09)  88.81 (0.09)  91.19 (0.09) 180.00 (0.10)
+ O3'^b_$13 4.1410 (0.0181)   67.97 (0.18) 112.03 (0.18)  38.71 (0.22) 141.29 (0.22) 120.80 (0.23)  59.20 (0.23)
+ O3'^b_$12 4.1410 (0.0181)  112.03 (0.18)  67.97 (0.18) 141.29 (0.22)  38.71 (0.22)  59.20 (0.23) 120.80 (0.23) 180.00       
+ O3'^b_$9  4.1410 (0.0182)  120.80 (0.23)  59.20 (0.23)  67.97 (0.18) 112.03 (0.19)  38.71 (0.22) 141.29 (0.22) 106.50 (0.23)
+ O3'^b     4.1410 (0.0182)   59.20 (0.23) 120.80 (0.23) 112.03 (0.19)  67.97 (0.18) 141.29 (0.22)  38.71 (0.22)  73.50 (0.23)
+ O3'^b_$11 4.1411 (0.0181)   38.71 (0.22) 141.29 (0.22) 120.80 (0.23)  59.20 (0.23)  67.97 (0.18) 112.03 (0.19) 106.50 (0.23)
+ O3'^b_$10 4.1411 (0.0181)  141.29 (0.22)  38.71 (0.22)  59.20 (0.23) 120.80 (0.23) 112.03 (0.19)  67.97 (0.18)  73.50 (0.23)
+ O4_$16    4.1443 (0.0020)  148.75 (0.06)  31.25 (0.06) 118.51 (0.06)  61.49 (0.06)  79.49 (0.07) 100.51 (0.07) 141.85 (0.17)
+ O4_$15    4.1443 (0.0020)   31.25 (0.06) 148.75 (0.06)  61.49 (0.06) 118.51 (0.06) 100.51 (0.07)  79.49 (0.07)  38.15 (0.17)
+ O4_$14    4.1443 (0.0020)   61.49 (0.06) 118.51 (0.06) 100.51 (0.07)  79.49 (0.07)  31.25 (0.06) 148.75 (0.06) 112.16 (0.20)
+ O4_$17    4.1443 (0.0020)  100.51 (0.07)  79.49 (0.07)  31.25 (0.07) 148.75 (0.06)  61.49 (0.06) 118.52 (0.06)  68.73 (0.22)
+                 Fe1             O1_$11        O1_$10        O1_$13        O1_$12        O1_$9         O1            O3'^b_$13    
+
+ O1 -            Distance        Angles
+ Fe1       2.0074 (0.0020) 
+ H1A       0.8293 (0.0457)  121.40 (3.00)
+ H1B       0.8164 (0.0492)  121.90 (3.19) 112.03 (4.26)
+                 O1              Fe1           H1A          
+
+ O4 -            Distance        Angles
+ Fe1_$8    4.1443 (0.0020) 
+ Fe1_$4    4.1443 (0.0020)   85.40 (0.05)
+ H4        0.8353 (0.0417)  134.63 (3.09) 100.52 (2.94)
+ H4_$1     0.8354 (0.0417)  100.51 (2.94) 134.62 (3.07) 105.96 (5.84)
+                 O4              Fe1_$8        Fe1_$4        H4           
+
+ Cl1^a -         Distance        Angles
+ O2^a_$1   1.4393 (0.0178) 
+ O2^a      1.4393 (0.0178)  112.01 (2.07)
+ O3^a_$1   1.4794 (0.0171)  105.81 (0.25) 109.42 (0.19)
+ O3^a      1.4795 (0.0171)  109.42 (0.19) 105.81 (0.25) 114.50 (2.04)
+                 Cl1^a           O2^a_$1       O2^a          O3^a_$1      
+
+ O2^a -          Distance        Angles
+ Cl1^a     1.4393 (0.0178) 
+ Fe1_$7    4.2215 (0.0040)  113.45 (1.02)
+                 O2^a            Cl1^a        
+
+ O3^a -          Distance        Angles
+ Cl1^a     1.4795 (0.0172) 
+                 O3^a           
+
+ Cl1'^b -        Distance        Angles
+ O3'^b     1.3683 (0.0648) 
+ O3'^b_$1  1.3683 (0.0648)  105.98 (7.17)
+ O2'^b_$1  1.5370 (0.0743)  105.43 (1.00) 123.97 (1.26)
+ O2'^b     1.5370 (0.0743)  123.97 (1.26) 105.43 (1.00)  93.52 (5.87)
+                 Cl1'^b          O3'^b         O3'^b_$1      O2'^b_$1     
+
+ O2'^b -         Distance        Angles
+ Cl1'^b    1.5370 (0.0744) 
+                 O2'^b          
+
+ O3'^b -         Distance        Angles
+ Cl1'^b    1.3683 (0.0650) 
+ Fe1       4.1410 (0.0181)  120.31 (1.20)
+                 O3'^b           Cl1'^b       
+
+
+
+ Selected torsion angles
+
+   169.61 ( 0.29)  O2^a_$1 - Cl1^a - O2^a - Fe1_$7
+    52.61 ( 1.37)  O3^a_$1 - Cl1^a - O2^a - Fe1_$7
+   -71.23 ( 1.10)  O3^a - Cl1^a - O2^a - Fe1_$7
+   103.44 ( 2.26)  O3'^b_$1 - Cl1'^b - O3'^b - Fe1
+   -29.55 ( 5.21)  O2'^b_$1 - Cl1'^b - O3'^b - Fe1
+  -134.78 ( 3.36)  O2'^b - Cl1'^b - O3'^b - Fe1
+
+
+ Specified hydrogen bonds (with esds except fixed and riding H)
+  D-H          H...A        D...A        <(DHA)
+  0.83(5)      2.86(5)      3.642(2)     157(4)       O1-H1A...Cl1^a
+  0.83(5)      1.92(5)      2.745(5)     174(4)       O1-H1A...O2^a_$1
+  0.83(5)      2.33(5)      3.153(14)    170(4)       O1-H1A...O2'^b_$1
+  0.83(5)      2.27(5)      2.864(17)    129(4)       O1-H1A...O3'^b
+  0.82(5)      1.83(5)      2.642(3)     173(4)       O1-H1B...O4_$2
+  0.84(4)      2.39(4)      3.073(5)     139(4)       O4-H4...O2^a
+  0.84(4)      2.13(4)      2.796(4)     136(4)       O4-H4...O3^a_$3
+  0.84(4)      2.13(5)      2.812(17)    138(4)       O4-H4...O2'^b
+  0.84(4)      2.12(4)      2.708(12)    127(4)       O4-H4...O3'^b_$3
+
+
+
+ Least-squares planes (x,y,z in crystal coordinates) and deviations from them
+ (* indicates atom used to define plane)
+
+  4.6946 (0.0297) x -  2.5560 (0.0311) y +  10.7580 (0.0065) z =  4.9001 (0.0038) 
+
+ * -0.5567 (0.0015)  O1
+ *  0.2586 (0.0043)  O2^a
+ * -0.6027 (0.0052)  O3^a
+ * -0.0760 (0.0043)  O4
+ *  0.4980 (0.0030)  Cl1^a
+ *  0.4789 (0.0014)  Fe1
+
+ Rms deviation of fitted atoms =   0.4515
+
+
+  6.3320 (0.0303) x -  8.7059 (0.0557) y +  9.3454 (0.0251) z =  3.1837 (0.0143) 
+
+ Angle to previous plane (with approximate esd) = 23.832 ( 0.264 )
+
+ *  0.0000 (0.0000)  O1
+ *  0.0000 (0.0000)  O2^a
+ *  0.0000 (0.0000)  O3^a
+
+ Rms deviation of fitted atoms =   0.0000
+
+
+ Hydrogen bonds with  H..A < r(A) + 2.000 Angstroms  and  <DHA > 110 deg.
+ Appropriate HTAB instructions appended to .res file for future use.
+
+ D-H                    d(D-H)   d(H..A)   <DHA    d(D..A)    A
+ O1-H1A                  0.829    2.863   157.14    3.642    Cl1^a 
+ O1-H1A                  0.829    1.918   174.02    2.744    O2^a [ -x+2/3, -x+y+1/3, -z+5/6 ]
+ O1-H1A                  0.829    2.332   170.25    3.153    O2'^b [ -x+2/3, -x+y+1/3, -z+5/6 ]
+ O1-H1A                  0.829    2.267   129.22    2.864    O3'^b 
+ O1-H1B                  0.816    1.830   173.10    2.642    O4 [ -x+1/3, -y+2/3, -z+2/3 ]
+ O4-H4                   0.835    2.392   139.22    3.073    O2^a 
+ O4-H4                   0.835    2.134   135.92    2.796    O3^a [ y+1/3, -x+y+2/3, -z+2/3 ]
+ O4-H4                   0.835    2.132   138.41    2.812    O2'^b 
+ O4-H4                   0.835    2.118   127.40    2.708    O3'^b [ y+1/3, -x+y+2/3, -z+2/3 ]
+
+
+ FMAP and GRID set by program
+
+ FMAP   2   2  19
+ GRID    -1.042  -1  -2     1.042   1   2
+
+ R1 =  0.0412 for    658 unique reflections after merging for Fourier
+
+
+ Electron density synthesis with coefficients Fo-Fc
+
+ Highest peak    0.64  at  0.6976  0.1043  0.3472  [  0.73 A from O2 ]
+ Deepest hole   -0.80  at  0.7625  0.0702  0.4902  [  0.90 A from CL1 ]
+
+
+ Fourier peaks appended to .res file
+
+              x       y       z       sof     U      Peak   Distances to nearest atoms (including eq.)
+
+ Q1    1   0.4067  0.3024  0.3472   1.00000  0.05    0.64   0.73 O2  0.89 O2'  1.30 CL1'  1.30 CL1
+ Q2    1   0.3005  0.2584  0.4504   1.00000  0.05    0.45   0.68 CL1'  0.69 CL1  0.81 O2  0.89 O2'
+ Q3    1   0.4027  0.3426  0.4328   1.00000  0.05    0.42   0.61 O2  0.93 O2'  1.32 CL1'  1.32 CL1
+ Q4    1   0.3150  0.2321  0.2975   1.00000  0.05    0.32   0.62 O3  1.13 O3'  1.38 CL1  1.38 CL1'
+ Q5    1   0.3297  0.1963  0.3662   1.00000  0.05    0.31   0.71 O3  0.85 O3'  1.07 CL1  1.07 CL1'
+
+ Shortest distances between peaks (including symmetry equivalents)
+
+      1   2  0.71      2   3  0.93      4   5  1.06      5   5  1.14      1   3  1.18      2   2  1.19      2   4  1.32
+      2   5  1.36      1   4  1.46      2   3  1.54      1   5  1.55      2   5  1.62      3   4  1.74      2   4  1.81
+      1   2  1.89      3   3  1.98      1   5  1.99      3   5  2.04      4   5  2.06      3   5  2.18      1   3  2.20
+      3   4  2.23      1   4  2.29      3   4  2.45      4   4  2.56      1   1  2.58      4   4  2.73
+
+
+ Time profile in seconds
+ -----------------------
+
+      0.00: Read and process instructions
+      0.00: Fit rigid groups
+      0.00: Interpret restraints etc.
+      0.00: Generate connectivity array
+      0.00: Analyse DFIX and DANG restraints
+      0.00: Analyse SAME, SADI and NCSY restraints
+      0.00: Generate CHIV restraints
+      0.00: Check if bonds in residues restrained
+      0.00: Generate DELU and RIGU restraints
+      0.00: Generate SIMU restraints
+      0.00: Generate ISOR restraints
+      0.00: Analyse electron density
+      0.01: Analyse other restraints etc.
+      0.00: Read intensity data, sort/merge etc.
+      0.00: Set up constraints
+      0.00: OSF, H-atoms from difference map
+      0.01: Set up l.s. refinement
+      0.00: Generate idealized H-atoms
+      0.06: Structure factors and derivatives
+      0.00: Sum l.s. matrices
+      0.00: Generate and apply antibumping restraints
+      0.00: Apply other restraints
+      0.02: Solve l.s. equations
+      0.00: Generate HTAB table
+      0.04: Other dependent quantities, CIF, tables
+      0.01: Analysis of variance
+      0.02: Merge reflections for Fourier and .fcf
+      0.01: Fourier summations
+      0.00: Peaksearch
+      0.01: Analyse peaklist
+
+ ** WARNING: These times are only approximate for multiple threads.
+             To get better estimates run with -t1 **
+
+   Please cite: G.M. Sheldrick (2015) "Crystal structure refinement with
+   SHELXL", Acta Cryst., C71, 3-8 (Open Access) if SHELXL proves useful.
+
+ +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ +  h             finished at 21:27:18   Total elapsed time:      0.19 secs  +
+ +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

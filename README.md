@@ -60,7 +60,8 @@ some existing behaviour changed:
   wrapping. `repr(shx)` now returns the same text as the new `shx.dumps()`.
 
 New on `Shelxfile`: `add_restraint()`, `dumps()`, `eqiv_by_id()`, `parse_errors`,
-`encoding` and `model_version`.
+`encoding`, `model_version` and `listing` (see
+[SHELXL Listing Files](#shelxl-listing-files-lst)).
 
 
 ## Quick Start
@@ -98,6 +99,43 @@ CELL 0.71073 10.5086 20.9035 20.5072 90 94.13 90
 # Writes a CIF file from the content of p21c.res
 # Optionally pass a custom template: shx.to_cif('test.cif', template='my_template.tmpl')
 ```
+
+### SHELXL Listing Files (.lst)
+
+Results which SHELXL only reports in its listing, such as `MPLA` planes, can be
+read with `ListFile` or, for the `.lst` file next to a loaded `.res` file,
+`shx.listing`. The listing is read-only and is only loaded on first access.
+
+```python
+from shelxfile import ListFile
+
+lst = ListFile('p21c.lst')  # or shx.listing, which is None without a .lst file
+
+lst.r_values.r1_gt, lst.r_values.wr2, lst.r_values.goof
+
+for plane in lst.planes:  # MPLA
+    print(plane.rmsd, plane.angle_to_previous)
+    for atom in plane.atoms:
+        print(atom.name, atom.deviation, atom.esd, atom.fitted)
+
+lst.bonds                     # atom1, atom2, distance, esd
+lst.angles                    # atom1, atom2 (vertex), atom3, value, esd
+lst.torsions                  # atoms, value, esd
+lst.hydrogen_bonds            # HTAB D A
+lst.hydrogen_bond_candidates  # HTAB without atoms
+lst.symmetry_operations       # {'$1': '-x, -y, -z', ...}
+```
+
+Sections which are not in the listing are empty. An `esd` is `None` if SHELXL
+gave none, and a number which SHELXL could only print as stars is `nan`.
+
+`MORE` changes how much SHELXL writes to the listing. With `MORE 0`, the table of
+symmetry operators is left out, so `symmetry_operations` is empty although atom
+names still carry `_$n` suffixes.
+
+SHELXL's bond tables have two limitations: angles are listed against the first
+seven neighbours of an atom only, and names of further neighbours are cut off
+after nine characters (marked with `may_be_truncated`).
 
 ### Modifying SHELX Instructions
 

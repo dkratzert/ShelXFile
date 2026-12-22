@@ -31,6 +31,7 @@ from shelxfile.atoms.atoms import Atoms
 from shelxfile.cif.cif_write import CifFile
 from shelxfile.edit.card_meta import CardLifetime
 from shelxfile.misc.dsrmath import Array
+from shelxfile.listing.listfile import ListFile
 from shelxfile.misc.elements import weight_from_symbol
 # noinspection PyUnresolvedReferences
 from shelxfile.misc.misc import ParseOrderError, ParseNumError, ParseUnknownParam, \
@@ -248,6 +249,7 @@ class Shelxfile:
         #: unedited file comes back byte for byte. See :meth:`_read_text`.
         self.encoding: str = 'utf-8'
         self.resfile: Path | None = None
+        self._listing: ListFile | None = None
         self.orthogonal_matrix: Array | None = None
         self._reslist: list[ResListEntry] = []
         #: Bumped on every structural change. Lets the edit layer notice a
@@ -268,6 +270,19 @@ class Shelxfile:
     def touch(self) -> None:
         """Record that the structure changed."""
         self.model_version += 1
+
+    @property
+    def listing(self) -> ListFile | None:
+        """The results in the ``.lst`` file next to the loaded file.
+
+        The file is read on first access and kept until a file is loaded again,
+        as :meth:`reload` and :meth:`refine` do. ``None`` if there is no listing.
+        """
+        if self._listing is None and self.resfile:
+            lstfile = self.resfile.with_suffix('.lst')
+            if lstfile.is_file():
+                self._listing = ListFile(lstfile)
+        return self._listing
 
     def dumps(self) -> str:
         """
