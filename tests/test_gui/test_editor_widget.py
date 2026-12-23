@@ -150,19 +150,88 @@ def test_jump_to_atom_unknown_name_returns_false(widget):
     assert widget.jump_to_atom('DOES_NOT_EXIST_1') is False
 
 
-def test_atom_selected_emitted_on_cursor_move(qtbot, widget, document, shx):
-    atom = shx.atoms.all_atoms[2]
-    with qtbot.waitSignal(widget.atom_selected, timeout=1000) as blocker:
-        _select_line(widget, document.line_of(atom))
-    assert blocker.args == [atom.fullname_short]
+def test_highlight_vanishes_once_its_atom_is_unselected(widget, shx):
+    name = shx.atoms.all_atoms[3].fullname_short
+    widget.jump_to_atom(name)
+
+    widget.retain_highlight({name, 'other'})
+    assert len(widget.editor.extraSelections()) == 1
+
+    widget.retain_highlight(set())
+    assert widget.editor.extraSelections() == []
+    assert not widget.editor.textCursor().hasSelection()
 
 
-def test_atom_selected_not_emitted_during_jump(widget, shx):
+def test_highlight_follows_its_atom_when_the_text_is_rendered_again(widget, document, shx):
     atom = shx.atoms.all_atoms[3]
-    received = []
-    widget.atom_selected.connect(received.append)
     widget.jump_to_atom(atom.fullname_short)
+
+    document.add_restraint('SADI 0.02 C1 C2')
+
+    [marking] = widget.editor.extraSelections()
+    assert marking.cursor.blockNumber() == document.line_of(atom)
+
+
+def _point_on_line(widget, block_no):
+    """A viewport position on *block_no*; the text cursor stays where it is."""
+    from qtpy.QtGui import QTextCursor
+
+    widget.editor.verticalScrollBar().setValue(block_no)
+    block = widget.editor.document().findBlockByNumber(block_no)
+    return widget.editor.cursorRect(QTextCursor(block)).center()
+
+
+def _trigger_select(widget, pos) -> tuple[str, list]:
+    received = []
+    widget.atoms_selected.connect(received.append)
+    menu = widget._context_menu(pos)
+    action = menu.actions()[0]
+    action.trigger()
+    return action.text(), received
+
+
+def test_moving_the_cursor_selects_nothing(widget, document, shx):
+    received = []
+    widget.atoms_selected.connect(received.append)
+    _select_line(widget, document.line_of(shx.atoms.all_atoms[2]))
+    widget.jump_to_atom(shx.atoms.all_atoms[3].fullname_short)
     assert received == []
+
+
+def test_context_menu_selects_the_atom_under_the_mouse(widget, document, shx):
+    atom = shx.atoms.all_atoms[2]
+    _select_line(widget, 0)
+    pos = _point_on_line(widget, document.line_of(atom))
+
+    text, received = _trigger_select(widget, pos)
+
+    assert text == f'Select {atom.fullname_short}'
+    assert received == [[atom.fullname_short]]
+
+
+@pytest.mark.parametrize('column_mode', [False, True])
+def test_context_menu_selects_all_atoms_in_the_selection(widget, document, shx, column_mode):
+    from qtpy.QtGui import QTextCursor
+
+    first, second = shx.atoms.all_atoms[:2]
+    start = document.line_of(first)
+    _select_line(widget, start)
+    cursor = widget.editor.textCursor()
+    end = widget.editor.document().findBlockByNumber(document.line_of(second))
+    cursor.setPosition(end.position() + 2, QTextCursor.MoveMode.KeepAnchor)
+    widget.editor.setTextCursor(cursor)
+    widget.editor.set_column_mode(column_mode)
+
+    text, received = _trigger_select(widget, _point_on_line(widget, start))
+
+    assert text == 'Select atoms'
+    assert received == [[first.fullname_short, second.fullname_short]]
+
+
+def test_context_menu_without_an_atom_offers_no_selection(widget):
+    menu = widget._context_menu(_point_on_line(widget, 0))
+    assert not any(action.text().startswith('Select') for action in menu.actions())
+    assert not menu.actions()[-1].isSeparator()
 
 
 # ---------------------------------------------------------------- editing

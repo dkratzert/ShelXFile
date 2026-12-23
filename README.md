@@ -1026,8 +1026,12 @@ It also exposes two hooks meant for embedding in a 3D viewer such as
 
 ```python
 mol_widget.atomClicked.connect(editor.jump_to_atom)          # 3D click -> jump in text
-editor.atom_selected.connect(your_atom_highlight_callback)   # cursor in text -> highlight in 3D
+editor.atoms_selected.connect(your_atom_highlight_callback)  # context menu -> highlight in 3D
 ```
+
+`atoms_selected` emits a list of names. It fires when you right-click an atom
+line and choose **Select C1**, or select the text of several atoms and choose
+**Select atoms**.
 
 ## Development
 

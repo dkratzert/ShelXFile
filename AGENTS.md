@@ -151,7 +151,7 @@ The project uses `uv` (`uv.lock` present). Dev deps (`pytest`, `ruff`, `ty`) liv
 - **Include files**: `+filename` lines in `.res` files are inlined during `read_file()`; recursive inclusion is detected and raises `ValueError`.
 
 ### Example structures
-- You find examples shelx .res files in D:\frames\Workordner and d:\frames\guest
+- You find examples shelx .res files in D:\frames\Workordner and d:\frames\guest, also in /Users/daniel/Documents/strukturen
 
 ### Bugs
 - If you find a side bug in the codebase, don't ignore it; report it at the end.

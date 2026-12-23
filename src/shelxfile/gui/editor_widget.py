@@ -24,9 +24,9 @@ the same structure in 3D. Two hooks make that integration a single
   line and highlights it. Fastmolwidget's ``MoleculeWidget.atomClicked``
   signal already emits this same string, so a host can simply do
   ``mol_widget.atomClicked.connect(editor.jump_to_atom)``.
-* :attr:`atom_selected` — a signal emitting an atom's ``fullname_short``
-  whenever the cursor moves onto that atom's line, so a host can highlight
-  the same atom in its 3D view.
+* :attr:`atoms_selected` — a signal emitting a list of ``fullname_short``
+  names when the user picks "Select …" from the text area's context menu,
+  so a host can highlight the same atoms in its 3D view.
 """
 
 from __future__ import annotations
@@ -35,8 +35,9 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from qtpy.QtCore import QEvent, QObject, Qt, Signal
+from qtpy.QtCore import QEvent, QObject, QPoint, Qt, Signal
 from qtpy.QtGui import (
+    QAction,
     QColor,
     QContextMenuEvent,
     QFont,
@@ -52,6 +53,7 @@ from qtpy.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QSizePolicy,
@@ -75,6 +77,8 @@ from shelxfile.misc.misc import multiline_test
 from shelxfile.shelx.cards import SUMP, Command, FVARs, Restraint
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from shelxfile.edit.document import ResListItem
     from shelxfile.shelx.shelx import Shelxfile
 
@@ -147,11 +151,9 @@ class ShelxEditorWidget(QWidget):
     #: unknown) whenever :meth:`apply` fails to parse the edited text.
     parse_error = Signal(str, int)
 
-    #: Emitted with an atom's ``fullname_short`` (e.g. ``"C1_1"``) whenever
-    #: the cursor moves onto that atom's line. Not emitted while
-    #: :meth:`jump_to_atom` is programmatically moving the cursor, to avoid
-    #: a feedback loop with a host's 3D viewer.
-    atom_selected = Signal(str)
+    #: Emitted with a list of atom ``fullname_short`` names (e.g.
+    #: ``["C1_1"]``) when the user selects them from the context menu.
+    atoms_selected = Signal(list)
 
     #: Emitted right before SHELXL is started by :meth:`refine`.
     refine_started = Signal()
@@ -174,7 +176,7 @@ class ShelxEditorWidget(QWidget):
         self._document: ShelxDocument | None = None
         self._dirty_since_apply: bool = False
         self._updating_text: bool = False
-        self._jumping: bool = False
+        self._highlighted_atom: str | None = None
         self._refine_job: RefinementJob | None = None
         self._build_ui()
         queued = Qt.ConnectionType.QueuedConnection
@@ -198,7 +200,7 @@ class ShelxEditorWidget(QWidget):
         layout.addWidget(self.error_label)
 
         self.editor = ColumnTextEdit(line_continues=multiline_test)
-        self.editor.setFont(QFont('Courier New', 10))
+        self.editor.setFont(QFont('Courier New', 13))
         self.editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.highlighter = ShelxSyntaxHighlighter(self.editor.document())
         shortcut = '⌥⌘A' if sys.platform == 'darwin' else 'Alt+Shift+Insert'
@@ -208,7 +210,8 @@ class ShelxEditorWidget(QWidget):
         layout.addWidget(self.editor)
 
         self.editor.textChanged.connect(self._on_text_changed)
-        self.editor.cursorPositionChanged.connect(self._on_cursor_position_changed)
+        self.editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.editor.customContextMenuRequested.connect(self._show_context_menu)
         self.editor.column_mode_changed.connect(self.column_mode_label.setVisible)
         self.editor.viewport().installEventFilter(self)
         if sys.platform == 'darwin':
@@ -284,6 +287,8 @@ class ShelxEditorWidget(QWidget):
         if self._document is not None:
             self._document.unsubscribe(self._on_document_changed)
         self._document = document
+        # A marking belongs to the previous document.
+        self._highlighted_atom = None
         document.subscribe(self._on_document_changed)
         self._set_actions_enabled(True)
         self._hide_error()
@@ -347,6 +352,7 @@ class ShelxEditorWidget(QWidget):
         finally:
             self._updating_text = False
         self._dirty_since_apply = False
+        self._restore_highlight()
 
         if preserve_cursor:
             doc = self.editor.document()
@@ -359,6 +365,16 @@ class ShelxEditorWidget(QWidget):
             )
             self.editor.setTextCursor(new_cursor)
             self.editor.verticalScrollBar().setValue(vscroll)
+
+    def _restore_highlight(self) -> None:
+        """Move the atom marking to its line in the re-rendered text."""
+        block_no = (None if self._highlighted_atom is None
+                    else self._document.line_of_atom(self._highlighted_atom))
+        if block_no is None:
+            self._highlighted_atom = None
+            self.editor.setExtraSelections([])
+        else:
+            self._highlight_line(block_no)
 
     def _selected_blocks(self) -> range:
         cursor = self.editor.textCursor()
@@ -380,12 +396,61 @@ class ShelxEditorWidget(QWidget):
         if not self._updating_text:
             self._dirty_since_apply = True
 
-    def _on_cursor_position_changed(self) -> None:
-        if self._jumping or self._document is None:
-            return
-        item = self._document.item_at_line(self.editor.textCursor().blockNumber())
-        if isinstance(item, Atom):
-            self.atom_selected.emit(item.fullname_short)
+    # -------------------------------------------------------- context menu
+
+    def _show_context_menu(self, pos: QPoint) -> None:
+        menu = self._context_menu(pos)
+        menu.exec(self.editor.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+
+    def _context_menu(self, pos: QPoint) -> QMenu:
+        """The standard text menu, led by "Select …" if atoms are meant."""
+        menu = self.editor.createStandardContextMenu()
+        self._remove_select_all(menu)
+        names = self._atom_names_for_menu(pos)
+        if names:
+            first = menu.actions()[0]
+            action = QAction(f'Select {names[0]}' if len(names) == 1 else 'Select atoms', menu)
+            action.triggered.connect(lambda: self.atoms_selected.emit(names))
+            menu.insertAction(first, action)
+            menu.insertSeparator(first)
+        return menu
+
+    @staticmethod
+    def _remove_select_all(menu: QMenu) -> None:
+        """Drop Qt's "Select All" and the separator that would be left over."""
+        for action in menu.actions():
+            if action.objectName() == 'select-all':
+                menu.removeAction(action)
+        if menu.actions() and menu.actions()[-1].isSeparator():
+            menu.removeAction(menu.actions()[-1])
+
+    def _atom_names_for_menu(self, pos: QPoint) -> list[str]:
+        """The atoms in a multi-atom selection, else the one under *pos*."""
+        if self._document is None or self._dirty_since_apply:
+            return []  # the line -> item map is only valid for applied text
+        names = self._atom_names_in_lines(self._marked_lines())
+        if len(names) > 1:
+            return names
+        return self._atom_names_in_lines([self.editor.cursorForPosition(pos).blockNumber()])
+
+    def _marked_lines(self) -> list[int]:
+        """The lines covered by the text or column selection."""
+        if self.editor.column_mode:
+            return self.editor.caret_lines
+        cursor = self.editor.textCursor()
+        if not cursor.hasSelection():
+            return []
+        doc = self.editor.document()
+        start = doc.findBlock(cursor.selectionStart()).blockNumber()
+        # A selection of whole lines ends at the start of the line below them.
+        end = doc.findBlock(cursor.selectionEnd() - 1).blockNumber()
+        return list(range(start, end + 1))
+
+    def _atom_names_in_lines(self, lines: list[int]) -> list[str]:
+        items = (self._document.item_at_line(line) for line in lines)
+        # An atom wrapped over several lines is named once.
+        return list(dict.fromkeys(item.fullname_short for item in items if isinstance(item, Atom)))
 
     # ------------------------------------------------- free variable hover
 
@@ -743,18 +808,31 @@ class ShelxEditorWidget(QWidget):
         if block_no is None:
             return False
 
-        self._jumping = True
-        try:
-            doc = self.editor.document()
-            block = doc.findBlockByNumber(block_no)
-            cursor = QTextCursor(block)
-            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
-            self.editor.setTextCursor(cursor)
-            self.editor.centerCursor()
-            self._highlight_line(block_no)
-        finally:
-            self._jumping = False
+        block = self.editor.document().findBlockByNumber(block_no)
+        cursor = QTextCursor(block)
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
+        self.editor.setTextCursor(cursor)
+        self.editor.centerCursor()
+        self._highlight_line(block_no)
+        self._highlighted_atom = fullname_short
         return True
+
+    def retain_highlight(self, selected: Collection[str]) -> None:
+        """Remove the :meth:`jump_to_atom` marking unless its atom is in *selected*.
+
+        A host calls this whenever the selection in its own view changes.
+        """
+        if self._highlighted_atom is None or self._highlighted_atom in selected:
+            return
+        self._highlighted_atom = None
+        for marking in self.editor.extraSelections():
+            cursor = self.editor.textCursor()
+            line = marking.cursor.block()
+            # Also drop the text selection, if it is still the one made by the jump.
+            if cursor.block() == line and cursor.selectedText() == line.text():
+                cursor.clearSelection()
+                self.editor.setTextCursor(cursor)
+        self.editor.setExtraSelections([])
 
     def _highlight_line(self, block_no: int) -> None:
         """Give the line at *block_no* a temporary background highlight."""
@@ -893,7 +971,7 @@ def main(argv: list[str] | None = None) -> int:
     editor = ShelxEditorWidget(document)
     editor.model_changed.connect(lambda model: print(f'*** Model updated ({len(model.atoms)} atoms) ***'))
     editor.parse_error.connect(lambda message, line: print(f'*** Parse error: {message} ***'))
-    # editor.atom_selected.connect(lambda name: print(f'*** Selected atom: {name}'))
+    # editor.atoms_selected.connect(lambda names: print(f'*** Selected atoms: {names}'))
 
     window = QMainWindow()
     window.setWindowTitle(f'ShelxEditorWidget \u2014 {resfile}')
