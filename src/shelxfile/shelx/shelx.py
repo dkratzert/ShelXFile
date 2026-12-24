@@ -793,8 +793,7 @@ class Shelxfile:
                 self.latt = self._assign_card(LATT(self, spline), line_num)
                 if lastcard != 'ZERR' and (self.verbose or self.debug):
                     print('*** ZERR instruction is missing! ***')
-                if self.latt.centric:
-                    self.symmcards.set_centric(True)
+                self.symmcards.add_lattice()
             elif word == "SYMM":
                 # SYMM symmetry operation
                 #  Being more greedy, because many files do this wrong:

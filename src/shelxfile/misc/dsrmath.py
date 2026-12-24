@@ -10,6 +10,7 @@ from __future__ import annotations
 # ----------------------------------------------------------------------------
 #
 import random
+import re
 import string
 from fractions import Fraction
 from math import sqrt, radians, cos, sin, acos, degrees, floor
@@ -512,13 +513,7 @@ class SymmetryElement:
         return self._replace_float_values(self.to_shelxl()).lower()
 
     def _replace_float_values(self, val: str) -> str:
-        val = val.replace('1.25', '5/4')
-        val = val.replace('0.75', '3/4')
-        val = val.replace('0.5', '1/2')
-        val = val.replace('0.33', '1/3')
-        val = val.replace('0.25', '1/4')
-        val = val.replace('0.125', '1/6')
-        return val
+        return re.sub(r'\d+\.\d+', lambda number: str(Fraction(float(number[0])).limit_denominator(12)), val)
 
     def _parse_line(self, symm: str) -> tuple[list[int], float]:
         symm = symm.upper().replace(' ', '')

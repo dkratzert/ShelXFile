@@ -2029,30 +2029,47 @@ class SymmCards:
         latt = self.shx.latt
         if latt is None:
             raise AttributeError('latt')
-        new_symm = SymmetryElement(symm_data)
-        self._symmcards.append(new_symm)
-        for symm in latt.latt_ops:
-            latt_symm = new_symm.apply_latt_symm(symm)
-            if latt_symm not in self._symmcards:
-                self._symmcards.append(latt_symm)
+        self._append_with_centring(SymmetryElement(symm_data))
         if latt.centric:
-            self._symmcards.append(SymmetryElement(symm_data, centric=True))
-            for symm in latt.latt_ops:
-                latt_symm = new_symm.apply_latt_symm(symm)
-                latt_symm.centric = True
-                self._symmcards.append(latt_symm)
+            self._append_with_centring(SymmetryElement(symm_data, centric=True))
+
+    def add_lattice(self) -> None:
+        """
+        Adds the operators which follow from LATT alone: the lattice centring of the identity and,
+        for centrosymmetric structures, the inversion with its centring.
+        """
+        latt = self.shx.latt
+        if latt is None:
+            raise AttributeError('latt')
+        self._add_centring(self._symmcards[0])
+        if latt.centric:
+            self.set_centric(True)
+
+    def _append_with_centring(self, symm: SymmetryElement) -> None:
+        self._symmcards.append(symm)
+        self._add_centring(symm)
+
+    def _add_centring(self, symm: SymmetryElement) -> None:
+        latt = self.shx.latt
+        if latt is None:
+            raise AttributeError('latt')
+        for centring in latt.latt_ops:
+            centred = symm.apply_latt_symm(centring)
+            if centred not in self._symmcards:
+                self._symmcards.append(centred)
 
     def set_centric(self, value: bool) -> None:
         """
-        Defines the instance as representing a centrosymmetric structure. Generates the appropriate SymmetryElement
-        instances automatically if called before adding further SYMM commands via self.addSymm().
+        Defines whether the instance represents a centrosymmetric structure and adds or removes the
+        inversion-related SymmetryElements accordingly.
         """
         latt = self.shx.latt
         if latt is None:
             raise AttributeError('latt')
         latt.centric = value
-        self._symmcards.append(SymmetryElement(['-X', '-Y', '-Z']))
-        self._symmcards[-1].centric = True
+        self._symmcards = [x for x in self._symmcards if not x.centric]
+        if value:
+            self._symmcards += [SymmetryElement(x.to_shelxl().split(','), centric=True) for x in self._symmcards]
 
     def set_latt_ops(self, lattops: list[SymmetryElement]) -> None:
         """
